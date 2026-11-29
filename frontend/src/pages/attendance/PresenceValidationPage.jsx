@@ -384,39 +384,26 @@ const PresenceValidationPage = () => {
   // ─── SCREEN: CONNEXION / SCAN (PRINCIPAL) ─────────────
   return (
     <div className="min-h-screen bg-surface flex flex-col">
-      {/* TopBar */}
-      <header className="sticky top-0 z-50 bg-surface-container-lowest/80 backdrop-blur-md border-b border-outline-variant/10">
-        <div className="max-w-md mx-auto px-5 py-3">
-          <div className="flex items-center justify-between gap-3 mb-2">
-            <Logo className="h-6 w-auto shrink-0" />
-            <div className="flex items-center gap-2 shrink-0">
-              {qrToken && (
-                <div className="bg-secondary/10 px-3 py-1.5 rounded-full flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-secondary animate-pulse"></span>
-                  <span className="text-[9px] font-bold uppercase tracking-widest text-statut-succes">
-                    Session active
-                  </span>
-                </div>
-              )}
-              {connecte && (
-                <button
-                  onClick={handleLogout}
-                  title="Se déconnecter"
-                  className="p-1.5 rounded-full hover:bg-surface-container-high text-on-surface-variant transition-colors"
-                >
-                  <FiLogOut size={14} />
-                </button>
-              )}
-            </div>
-          </div>
-          <h1 className="font-headline font-bold text-primary text-base leading-snug">Enregistrement de présence</h1>
-          <p className="text-[11px] text-on-surface-variant font-medium leading-snug">
-            {connecte ? 'Confirmez votre présence pour ce cours' : 'Connectez-vous pour confirmer votre présence'}
-          </p>
+      {/* En-tête : le logo seul, centré. Le titre reste pour les lecteurs d'écran. */}
+      <header className="sticky top-0 z-50 bg-surface-container-lowest/90 backdrop-blur-md border-b border-outline-variant/10">
+        <div className="relative max-w-md mx-auto px-5 py-4 flex items-center justify-center">
+          <Logo className="h-8 w-auto" />
+          {connecte && (
+            <button
+              onClick={handleLogout}
+              title="Se déconnecter"
+              aria-label="Se déconnecter"
+              className="absolute right-5 top-1/2 -translate-y-1/2 p-2 rounded-full hover:bg-surface-container-high text-on-surface-variant transition-colors"
+            >
+              <FiLogOut size={16} />
+            </button>
+          )}
         </div>
       </header>
 
       <main className="flex-1 max-w-md mx-auto w-full px-5 pt-6 pb-12">
+        <h1 className="sr-only">Enregistrement de présence</h1>
+
         {/* Infos cours */}
         {cours && (
           <div className="mb-6 animate-[fadeIn_0.3s_ease-out]">
@@ -448,29 +435,13 @@ const PresenceValidationPage = () => {
         )}
 
         <div className="animate-[fadeIn_0.3s_ease-out_0.1s_both]">
-          {qrToken && (
-            <div className="flex flex-col items-center mb-6">
-              <div className="relative w-48 h-48 mb-4">
-                <div className="absolute inset-0 border-[3px] border-primary/30 rounded-2xl"></div>
-                <div className="absolute inset-3 border-[3px] border-primary/20 rounded-xl"></div>
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <div className="w-16 h-16 bg-primary/10 rounded-2xl flex items-center justify-center">
-                    <FiSmartphone className="text-primary" size={32} />
-                  </div>
-                </div>
-                <div className="absolute left-6 right-6 h-0.5 bg-gradient-to-r from-transparent via-primary to-transparent animate-[scanLine_2s_ease-in-out_infinite]"></div>
-              </div>
-            </div>
-          )}
-
           {cours?.verification?.wifi_requis && (
             <div className="bg-warning/10 rounded-xl p-3.5 flex items-start gap-2.5 border border-warning/20 mb-5">
               <FiSmartphone className="text-statut-alerte shrink-0 mt-0.5" size={16} />
               <div className="text-sm text-on-surface">
-                <p className="font-semibold">Validation par l'application mobile</p>
+                <p className="font-semibold">Utilisez l'application mobile</p>
                 <p className="text-on-surface-variant text-xs mt-0.5">
-                  Cette salle vérifie le réseau Wi-Fi, une information qu'un navigateur ne peut pas lire. Utilisez
-                  l'application UAC Présences pour valider votre présence.
+                  Cette salle vérifie le Wi-Fi, que le navigateur ne peut pas lire.
                 </p>
               </div>
             </div>
@@ -479,10 +450,6 @@ const PresenceValidationPage = () => {
           {/* ─── Étape A : connexion (email + identifiant + code) ─────── */}
           {!connecte && (
             <form onSubmit={handleLogin} className="space-y-5">
-              <p className="text-xs text-on-surface-variant text-center -mt-1 mb-1">
-                Identifiant et code reçus par e-mail lors de votre inscription.
-              </p>
-
               {loginErrors.general && (
                 <div className="bg-error/10 rounded-xl p-3.5 flex items-start gap-2.5 border border-error/10 animate-[shake_0.4s_ease-out]">
                   <FiAlertTriangle className="text-statut-erreur shrink-0 mt-0.5" size={16} />
@@ -614,18 +581,7 @@ const PresenceValidationPage = () => {
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="py-5 border-t border-outline-variant/5">
-        <p className="text-[10px] font-technical uppercase tracking-widest text-on-surface-variant text-center">
-          Université d'Abomey-Calavi, Système de Gestion de Présence
-        </p>
-      </footer>
-
       <style>{`
-        @keyframes scanLine {
-          0%, 100% { top: 20%; }
-          50% { top: 75%; }
-        }
         @keyframes fadeIn {
           from { opacity: 0; transform: translateY(8px); }
           to { opacity: 1; transform: translateY(0); }
