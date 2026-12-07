@@ -87,8 +87,8 @@ export interface AuthContextType {
   isLoading: boolean;
   /** true si l'utilisateur est authentifié */
   isAuthenticated: boolean;
-  /** Connecte l'étudiant avec email, identifiant unique et code d'accès à 6 chiffres */
-  login: (email: string, identifiantUnique: string, code: string) => Promise<void>;
+  /** Connecte l'étudiant avec son matricule et son code d'accès à 6 chiffres */
+  login: (matricule: string, code: string) => Promise<void>;
   /** Déconnecte et nettoie le stockage local */
   logout: () => Promise<void>;
   /**
@@ -133,7 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             dispatch({ type: 'RESTORE', token: storedToken, user });
           }
         } catch {
-          // Token invalide — utilise le cache si disponible
+          // Token invalide : utilise le cache si disponible
           if (cancelled) return;
           if (cached) {
             dispatch({ type: 'RESTORE', token: storedToken, user: cached });
@@ -151,17 +151,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true; };
   }, []);
 
-  const login = useCallback(async (email: string, identifiantUnique: string, code: string) => {
+  const login = useCallback(async (matricule: string, code: string) => {
     let data;
     try {
-      // Le code d'accès à 6 chiffres est le secret de l'étudiant : l'email et
-      // l'identifiant unique figurent sur sa carte et circulent en clair, ils
-      // ne prouvaient rien à eux seuls.
-      ({ data } = await apiClient.post('/auth/student/login', {
-        email,
-        identifiant_unique: identifiantUnique,
-        code,
-      }));
+      // Le code d'accès à 6 chiffres est le secret de l'étudiant ; le
+      // matricule, inscrit sur sa carte, ne fait que le désigner.
+      ({ data } = await apiClient.post('/auth/student/login', { matricule, code }));
     } catch (err: unknown) {
       throw traduireEchecConnexion(err);
     }

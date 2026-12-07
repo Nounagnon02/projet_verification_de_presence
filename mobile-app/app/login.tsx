@@ -5,21 +5,19 @@ import { useAuth, ErreurConnexion } from '../src/auth/AuthContext';
 import { Button } from '../src/components/ui/Button';
 import { Input } from '../src/components/ui/Input';
 import { showToast } from '../src/utils/toast-config';
-import { Mail, Key, Lock } from 'lucide-react-native';
+import { IdCard, Lock } from 'lucide-react-native';
 
 /** Longueur exacte du code d'accès tiré et envoyé par l'administration. */
 const LONGUEUR_CODE = 6;
 
 interface ErreursFormulaire {
-  email?: string;
-  identifiantUnique?: string;
+  matricule?: string;
   code?: string;
 }
 
 export default function LoginScreen() {
   const { login, isAuthenticated } = useAuth();
-  const [email, setEmail] = useState('');
-  const [identifiantUnique, setIdentifiantUnique] = useState('');
+  const [matricule, setMatricule] = useState('');
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<ErreursFormulaire>({});
@@ -34,8 +32,7 @@ export default function LoginScreen() {
 
   async function handleLogin() {
     const newErrors: ErreursFormulaire = {};
-    if (!email.trim()) newErrors.email = "L'email est requis.";
-    if (!identifiantUnique.trim()) newErrors.identifiantUnique = "L'identifiant unique est requis.";
+    if (!matricule.trim()) newErrors.matricule = 'Le matricule est requis.';
     // Contrôle local : le serveur répond 422 avec un message volontairement
     // générique, qui ne dirait pas à l'étudiant que son code est incomplet.
     if (code.trim().length !== LONGUEUR_CODE) {
@@ -50,7 +47,7 @@ export default function LoginScreen() {
 
     setLoading(true);
     try {
-      await login(email.trim(), identifiantUnique, code.trim());
+      await login(matricule.trim(), code.trim());
       router.replace('/(tabs)');
     } catch (err: unknown) {
       const message =
@@ -89,34 +86,22 @@ export default function LoginScreen() {
           </Text>
         </View>
 
-        {/* Formulaire */}
+        {/* Formulaire : le matricule désigne l'étudiant, le code le prouve.
+            L'email et l'identifiant unique n'ajoutaient rien à la sécurité
+            (ils circulent en clair) et allongeaient la saisie. */}
         <View className="gap-y-4">
           <Input
-            label="Email"
-            placeholder="votre.email@uac.bj"
-            value={email}
+            label="Matricule"
+            placeholder="Ex. 24-1043"
+            value={matricule}
             onChangeText={(t) => {
-              setEmail(t);
-              if (errors.email) setErrors((e) => ({ ...e, email: undefined }));
+              setMatricule(t);
+              if (errors.matricule) setErrors((e) => ({ ...e, matricule: undefined }));
             }}
-            error={errors.email}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-            leftIcon={<Mail size={20} color="#757680" />}
-          />
-
-          <Input
-            label="Identifiant unique"
-            placeholder="NOM_PRENOM_MATRICULE_FILIERE_ANNEE"
-            value={identifiantUnique}
-            onChangeText={(t) => {
-              setIdentifiantUnique(t);
-              if (errors.identifiantUnique) setErrors((e) => ({ ...e, identifiantUnique: undefined }));
-            }}
-            error={errors.identifiantUnique}
+            error={errors.matricule}
             autoCapitalize="characters"
-            leftIcon={<Key size={20} color="#757680" />}
+            autoCorrect={false}
+            leftIcon={<IdCard size={20} color="#757680" />}
           />
 
           {/* Masqué et numérique : c'est un secret à 6 chiffres, pas un

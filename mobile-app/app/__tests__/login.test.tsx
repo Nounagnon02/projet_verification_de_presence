@@ -11,9 +11,9 @@ import * as SecureStore from 'expo-secure-store';
 /**
  * Écran de connexion étudiant.
  *
- * L'email et l'identifiant unique figurent sur la carte d'étudiant : seuls, ils
- * n'authentifiaient personne. Le code d'accès à 6 chiffres est le secret que le
- * serveur exige désormais, et cet écran ne le demandait pas du tout.
+ * Deux champs : le matricule désigne l'étudiant, le code d'accès à 6 chiffres
+ * le prouve. L'email et l'identifiant unique, demandés auparavant, circulent en
+ * clair et n'ajoutaient que de la saisie.
  */
 
 jest.mock('../../src/api/client', () => ({
@@ -30,7 +30,7 @@ const clientMock = apiClient as unknown as { post: jest.Mock; get: jest.Mock };
 const toastMock = showToast as unknown as jest.Mock;
 
 const EMAIL = 'jean.doe@uac.bj';
-const IDENTIFIANT = 'DOE_JEAN_22A1234_GLT_L3';
+const MATRICULE = '22A1234';
 
 const monter = () => render(
   <AuthProvider>
@@ -39,11 +39,7 @@ const monter = () => render(
 );
 
 const remplir = async ({ code }: { code: string }) => {
-  await fireEvent.changeText(screen.getByPlaceholderText('votre.email@uac.bj'), EMAIL);
-  await fireEvent.changeText(
-    screen.getByPlaceholderText('NOM_PRENOM_MATRICULE_FILIERE_ANNEE'),
-    IDENTIFIANT,
-  );
+  await fireEvent.changeText(screen.getByPlaceholderText('Ex. 24-1043'), ` ${MATRICULE} `);
   await fireEvent.changeText(screen.getByPlaceholderText('••••••'), code);
 };
 
@@ -67,7 +63,7 @@ beforeEach(() => {
   (SecureStore as unknown as { __coffre: Map<string, string> }).__coffre.clear();
 });
 
-describe("Écran de connexion — champ code d'accès", () => {
+describe("Écran de connexion : champ code d'accès", () => {
   it('affiche_le_champ_code_masque_et_numerique', async () => {
     await monter();
 
@@ -98,15 +94,15 @@ describe("Écran de connexion — champ code d'accès", () => {
   });
 });
 
-describe('Écran de connexion — échange avec le serveur', () => {
-  it('transmet_email_identifiant_et_code_puis_ouvre_l_application', async () => {
+describe('Écran de connexion : échange avec le serveur', () => {
+  it('transmet_matricule_et_code_puis_ouvre_l_application', async () => {
     clientMock.post.mockResolvedValue({
       data: {
         success: true,
         message: 'Connexion réussie',
         data: {
           token: 'jeton-etudiant',
-          user: { id: 7, email: EMAIL, role: 'etudiant', identifiant_unique: IDENTIFIANT },
+          user: { id: 7, email: EMAIL, role: 'etudiant', matricule: MATRICULE },
         },
       },
     });
@@ -117,8 +113,7 @@ describe('Écran de connexion — échange avec le serveur', () => {
 
     await waitFor(() => expect(clientMock.post).toHaveBeenCalledTimes(1));
     expect(clientMock.post).toHaveBeenCalledWith('/auth/student/login', {
-      email: EMAIL,
-      identifiant_unique: IDENTIFIANT,
+      matricule: MATRICULE,
       code: '482913',
     });
 
