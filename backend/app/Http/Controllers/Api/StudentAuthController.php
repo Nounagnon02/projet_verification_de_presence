@@ -22,22 +22,25 @@ class StudentAuthController extends Controller
     private const REFUS = 'Identifiants invalides.';
 
     /**
-     * Authentifie un étudiant avec son email, son identifiant unique et son
-     * code d'accès.
+     * Authentifie un étudiant avec son matricule et son code d'accès.
      *
-     * Le code d'accès est le seul des trois à être secret : l'identifiant
-     * unique est déterministe (NOM_PRENOM_MATRICULE_FILIERE_ANNEE, voir
-     * IdentifiantService) et l'email suit la convention de l'université. Sans
-     * ce troisième facteur, un camarade de promotion reconstituait le couple de
-     * toutes pièces et pointait à la place d'un absent.
+     * Le code d'accès est le seul secret : le matricule figure sur la carte
+     * d'étudiant et circule en clair. Demander en plus l'email et l'identifiant
+     * unique n'ajoutait aucune protection (tous deux sont déterministes, voir
+     * IdentifiantService) mais allongeait la saisie : la sécurité repose sur
+     * le code et sur la limite d'essais par compte (AppServiceProvider).
+     *
+     * L'ancien format (email + identifiant unique + code) reste accepté pour
+     * les applications déjà installées qui l'envoient encore.
      *
      * POST /api/auth/student/login
      */
     public function login(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'email'              => 'required|email',
-            'identifiant_unique' => 'required|string',
+            'matricule'          => 'required_without:email|nullable|string|max:64',
+            'email'              => 'required_without:matricule|nullable|email',
+            'identifiant_unique' => 'required_with:email|nullable|string',
             'code'               => 'required|string',
         ]);
 
@@ -49,9 +52,13 @@ class StudentAuthController extends Controller
             ], 422);
         }
 
-        $etudiant = Etudiant::where('email', $request->email)
-            ->where('identifiant_unique', $request->identifiant_unique)
-            ->first();
+        // Casse et espaces ignorés : un matricule tapé au clavier du téléphone
+        // arrive souvent avec une majuscule ou un espace en trop.
+        $etudiant = $request->filled('matricule')
+            ? Etudiant::whereRaw('LOWER(matricule) = ?', [mb_strtolower(trim((string) $request->input('matricule')))])->first()
+            : Etudiant::where('email', $request->email)
+                ->where('identifiant_unique', $request->identifiant_unique)
+                ->first();
 
         if (!$etudiant) {
             return response()->json([

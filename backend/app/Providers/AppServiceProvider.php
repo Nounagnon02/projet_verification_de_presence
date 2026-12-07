@@ -33,7 +33,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // Binding du provider IA — interchangeable via AI_PROVIDER
+        // Binding du provider IA, interchangeable via AI_PROVIDER
         $this->app->bind(AiProviderInterface::class, function ($app) {
             return match (config('ai.default')) {
                 'groq'       => new GroqProvider(config('ai.providers.groq.api_key')),
@@ -60,7 +60,7 @@ class AppServiceProvider extends ServiceProvider
         // Politique de mot de passe (CDC 9.1). ProfileController::updatePassword
         // n'exigeait qu'un « min:8 » sans complexité ; NewPasswordController,
         // PasswordController et RegisteredUserController appelaient déjà
-        // Password::defaults(), mais rien ne le définissait — c'était donc,
+        // Password::defaults(), mais rien ne le définissait, c'était donc,
         // en silence, le défaut du framework, lui aussi un simple min:8.
         //
         // ->uncompromised() appelle l'API haveibeenpwned.com : réservé à la
@@ -87,16 +87,16 @@ class AppServiceProvider extends ServiceProvider
         // Rate Limiting pour le scan de présence (CDC 9.2.4)
         // Limite : 3 requêtes par minute par étudiant authentifié, et un plafond
         // large par IP (ParametreGlobal::actuel(), réglable depuis l'écran
-        // « Paramètres » du super admin — pourquoi l'IP ne peut pas être
+        // « Paramètres » du super admin, pourquoi l'IP ne peut pas être
         // limitée à 3 : voir le commentaire de la migration qui crée la table).
         //
-        // Indexée sur « device_fingerprint » auparavant — une valeur fournie
+        // Indexée sur « device_fingerprint » auparavant, une valeur fournie
         // par le client, qu'une empreinte aléatoire par requête suffisait à
         // faire sortir de toute limite. Le scan étant désormais authentifié
         // (auth:sanctum, ability:etudiant), l'identité de l'appelant est
         // garantie par le serveur ; l'IP, elle, n'est fiable que parce que le
         // répartiteur de Render est déclaré proxy de confiance
-        // (bootstrap/app.php) — sans quoi elle serait, elle aussi, une entête
+        // (bootstrap/app.php), sans quoi elle serait, elle aussi, une entête
         // que le client écrit lui-même.
         RateLimiter::for('scan-presence', function (Request $request) {
             $reponseSaturee = function (Request $request, array $headers) {
@@ -117,12 +117,14 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // Rate Limiting pour le login étudiant (app mobile).
-        // L'identifiant unique est déterministe (NOM_PRENOM_MATRICULE_FILIERE_ANNEE)
-        // donc devinable : sans limite, le couple email/identifiant est
-        // énumérable par force brute. Double clé : par email ET par IP.
+        // Le matricule circule en clair : seul le code à 6 chiffres est secret,
+        // et sans limite il serait énumérable par force brute. Double clé : par
+        // compte (matricule, ou email pour l'ancien format) ET par IP.
         RateLimiter::for('student-login', function (Request $request) {
+            $compte = mb_strtolower(trim((string) ($request->input('matricule') ?: $request->input('email'))));
+
             return [
-                Limit::perMinute(5)->by('student-login:email:' . (string) $request->input('email'))
+                Limit::perMinute(5)->by('student-login:compte:' . $compte)
                     ->response(fn(Request $r, array $h) => response()->json([
                         'success' => false,
                         'message' => 'Trop de tentatives de connexion. Réessayez dans 1 minute.',
@@ -162,7 +164,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // Rate Limiting pour le login admin (CDC 9.1)
-        // Limite : 5 tentatives par minute par email ET par IP — double clé,
+        // Limite : 5 tentatives par minute par email ET par IP, double clé,
         // comme « student-login ». Indexée sur le seul email auparavant : en
         // faisant varier l'email essayé, un mot de passe se testait contre des
         // milliers de comptes sans jamais être ralenti (password spraying).

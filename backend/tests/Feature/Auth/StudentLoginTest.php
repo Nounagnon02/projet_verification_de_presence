@@ -11,7 +11,7 @@ use Tests\TestCase;
  * Connexion étudiante avec le code d'accès.
  *
  * Régression : l'email et l'identifiant unique sont tous deux déterministes
- * (NOM_PRENOM_MATRICULE_FILIERE_ANNEE, voir IdentifiantService) — n'importe
+ * (NOM_PRENOM_MATRICULE_FILIERE_ANNEE, voir IdentifiantService), n'importe
  * quel camarade de promotion pouvait les reconstituer et se connecter à la
  * place d'un autre. Le code d'accès est le seul des trois facteurs à être
  * secret.
@@ -126,5 +126,73 @@ class StudentLoginTest extends TestCase
 
         // Un jeton étudiant ne doit pas franchir une route admin.
         $this->withToken($token)->getJson('/api/admin/dashboard')->assertStatus(403);
+    }
+
+    // ------------------------------------------------------------------
+    // Connexion courte : matricule + code (format de l'application actuelle)
+    // ------------------------------------------------------------------
+
+    public function test_connexion_avec_le_matricule_et_le_code(): void
+    {
+        $etudiant = $this->etudiantAvecCode('111222');
+
+        $reponse = $this->postJson('/api/auth/student/login', [
+            'matricule' => $etudiant->matricule,
+            'code'      => '111222',
+        ]);
+
+        $reponse->assertOk()->assertJsonPath('data.user.email', $etudiant->email);
+        $this->assertNotEmpty($reponse->json('data.token'));
+    }
+
+    public function test_le_matricule_ignore_la_casse_et_les_espaces(): void
+    {
+        $etudiant = $this->etudiantAvecCode('111222');
+
+        $this->postJson('/api/auth/student/login', [
+            'matricule' => '  ' . mb_strtolower($etudiant->matricule) . ' ',
+            'code'      => '111222',
+        ])->assertOk();
+    }
+
+    public function test_matricule_avec_mauvais_code_ou_inconnu_donne_le_message_generique(): void
+    {
+        $etudiant = $this->etudiantAvecCode('111222');
+
+        $this->postJson('/api/auth/student/login', ['matricule' => $etudiant->matricule, 'code' => '999999'])
+            ->assertStatus(422)->assertJsonPath('message', 'Identifiants invalides.');
+
+        $this->postJson('/api/auth/student/login', ['matricule' => 'INCONNU-' . Str::random(6), 'code' => '111222'])
+            ->assertStatus(422)->assertJsonPath('message', 'Identifiants invalides.');
+    }
+
+    public function test_ni_matricule_ni_email_est_refuse(): void
+    {
+        $this->postJson('/api/auth/student/login', ['code' => '111222'])->assertStatus(422);
+    }
+
+    public function test_email_sans_identifiant_unique_est_refuse(): void
+    {
+        // L'ancien format reste complet ou n'est pas accepté : l'email seul ne
+        // doit pas devenir une seconde voie courte, moins protégée.
+        $etudiant = $this->etudiantAvecCode('111222');
+
+        $this->postJson('/api/auth/student/login', ['email' => $etudiant->email, 'code' => '111222'])
+            ->assertStatus(422);
+    }
+
+    public function test_les_essais_sont_limites_par_matricule(): void
+    {
+        $etudiant = $this->etudiantAvecCode('111222');
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('/api/auth/student/login', ['matricule' => $etudiant->matricule, 'code' => '000000'])
+                ->assertStatus(422);
+        }
+
+        // Même compte écrit autrement : la limite porte sur le compte, pas
+        // sur la chaîne saisie.
+        $this->postJson('/api/auth/student/login', ['matricule' => mb_strtolower($etudiant->matricule), 'code' => '111222'])
+            ->assertStatus(429);
     }
 }

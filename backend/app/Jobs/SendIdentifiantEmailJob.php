@@ -44,7 +44,7 @@ class SendIdentifiantEmailJob implements ShouldQueue
             Mail::send('emails.identifiant', [
                 'nom' => $this->etudiant->nom,
                 'prenom' => $this->etudiant->prenom,
-                'identifiant' => $this->etudiant->identifiant_unique,
+                'matricule' => $this->etudiant->matricule,
                 'code' => $this->code,
                 'filiere' => $this->etudiant->filiere->intitule,
                 'annee' => $this->etudiant->anneeAcademique->libelle,

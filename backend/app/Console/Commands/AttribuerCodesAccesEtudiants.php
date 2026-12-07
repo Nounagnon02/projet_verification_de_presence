@@ -58,7 +58,7 @@ class AttribuerCodesAccesEtudiants extends Command
                     Mail::send('emails.identifiant', [
                         'nom'         => $etudiant->nom,
                         'prenom'      => $etudiant->prenom,
-                        'identifiant' => $etudiant->identifiant_unique,
+                        'matricule'   => $etudiant->matricule,
                         'code'        => $code,
                         'filiere'     => $etudiant->filiere?->intitule ?? '',
                         'annee'       => $etudiant->anneeAcademique?->libelle ?? '',

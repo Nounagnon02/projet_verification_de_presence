@@ -5,13 +5,13 @@ Bonjour **{{ $prenom }} {{ $nom }}**,
 
 Votre inscription dans le système de gestion de présence a été finalisée.
 
-## Identifiant unique
+## Matricule
 
 @component('mail::panel')
-**{{ $identifiant }}**
+**{{ $matricule }}**
 @endcomponent
 
-{{-- Le code n'accompagne l'identifiant que lorsqu'il vient d'être tiré : il
+{{-- Le code n'accompagne le matricule que lorsqu'il vient d'être tiré : il
      n'est jamais relu depuis la base, qui n'en garde que le hachage. Un renvoi
      d'identifiants sans nouveau tirage n'a donc rien à afficher ici. --}}
 @isset($code)
@@ -22,7 +22,7 @@ Votre inscription dans le système de gestion de présence a été finalisée.
 @endcomponent
 
 Ce code est **personnel et secret** : il est le seul élément de votre connexion
-que personne d'autre ne peut deviner. Ne le communiquez à aucun camarade — toute
+que personne d'autre ne peut deviner. Ne le communiquez à aucun camarade : toute
 présence validée avec lui vous sera imputée.
 @endisset
 
@@ -30,9 +30,10 @@ présence validée avec lui vous sera imputée.
 **Année académique :** {{ $annee }}
 
 @isset($code)
-Ces identifiants vous permettent de **valider votre présence** aux cours.
+Dans l'application, connectez-vous avec votre **matricule** et ce **code** pour
+**valider votre présence** aux cours.
 @else
-Cet identifiant vous permet de **valider votre présence** aux cours.
+Votre matricule et votre code d'accès vous permettent de **valider votre présence** aux cours.
 @endisset
 
 @component('mail::button', ['url' => config('app.frontend_url') . '/attendance/validate'])
