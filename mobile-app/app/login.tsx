@@ -1,11 +1,11 @@
-import { View, Text, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { View, Text, Image, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { useAuth, ErreurConnexion } from '../src/auth/AuthContext';
 import { Button } from '../src/components/ui/Button';
 import { Input } from '../src/components/ui/Input';
 import { showToast } from '../src/utils/toast-config';
-import { Mail, Key, LogIn, Lock } from 'lucide-react-native';
+import { Mail, Key, Lock } from 'lucide-react-native';
 
 /** Longueur exacte du code d'accès tiré et envoyé par l'administration. */
 const LONGUEUR_CODE = 6;
@@ -77,13 +77,14 @@ export default function LoginScreen() {
         contentContainerClassName="flex-1 justify-center px-6"
         keyboardShouldPersistTaps="handled"
       >
-        {/* Logo / Titre */}
+        {/* Logo de l'application : il porte déjà le nom « UAC Présences ». */}
         <View className="mb-10 items-center">
-          <View className="mb-4 h-16 w-16 items-center justify-center rounded-xxl bg-primary">
-            <LogIn size={32} color="#ffffff" />
-          </View>
-          <Text className="font-headline text-2xl text-primary">UAC Présences</Text>
-          <Text className="mt-1 text-base text-on-surface-variant">
+          <Image
+            source={require('../assets/icon.png')}
+            accessibilityLabel="UAC Présences"
+            style={{ width: 128, height: 128, borderRadius: 28 }}
+          />
+          <Text className="mt-3 text-base text-on-surface-variant">
             Validation de présence étudiante
           </Text>
         </View>
@@ -164,7 +165,7 @@ export default function LoginScreen() {
         </View>
 
         <Text className="mt-8 text-center text-xs text-on-surface-variant">
-          UAC — Université d&apos;Abomey-Calavi{'\n'}
+          Université d&apos;Abomey-Calavi{'\n'}
           Service de validation de présence
         </Text>
       </ScrollView>
