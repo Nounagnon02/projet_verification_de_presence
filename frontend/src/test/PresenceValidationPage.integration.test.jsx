@@ -11,13 +11,13 @@ import { CLE_JETON_ETUDIANT } from '../api/etudiant';
 import PresenceValidationPage from '../pages/attendance/PresenceValidationPage';
 
 /**
- * FE-I-01 / FE-I-02 du plan de tests — integration de page avec MSW.
+ * FE-I-01 / FE-I-02 du plan de tests : integration de page avec MSW.
  *
  * Regression : le scan postait « identifiant_unique » + « scan_challenge »
- * dans le corps, sans aucune authentification — n'importe quel camarade de
+ * dans le corps, sans aucune authentification : n'importe quel camarade de
  * promotion pouvait reconstituer l'identifiant et pointer a la place d'un
  * autre. La page authentifie desormais l'etudiant (POST /auth/student/login,
- * email + identifiant unique + code d'acces) et porte SON jeton, sous une cle
+ * matricule + code d'acces) et porte SON jeton, sous une cle
  * de stockage DISTINCTE de celle de l'administrateur (src/api/etudiant.js).
  *
  * FingerprintJS est double : il interroge le materiel du navigateur, ce que
@@ -25,31 +25,32 @@ import PresenceValidationPage from '../pages/attendance/PresenceValidationPage';
  */
 vi.mock('@fingerprintjs/fingerprintjs', () => ({
   default: {
-    load: () => Promise.resolve({
-      get: () => Promise.resolve({
-        visitorId: 'empreinte-de-test',
-        confidence: { score: 0.99 },
-        components: {},
+    load: () =>
+      Promise.resolve({
+        get: () =>
+          Promise.resolve({
+            visitorId: 'empreinte-de-test',
+            confidence: { score: 0.99 },
+            components: {},
+          }),
       }),
-    }),
   },
 }));
 
 const API = '*/api';
 const TOKEN = '11111111-2222-3333-4444-555555555555';
-const EMAIL = 'jean.doe@uac.bj';
-const IDENTIFIANT = 'DOE_JOHN_22A1234_GLT_L3';
+const MATRICULE = '22A1234';
 const CODE = '482913';
 
-const monter = () => render(
-  <MemoryRouter initialEntries={[`/attendance/validate?token=${TOKEN}`]}>
-    <PresenceValidationPage />
-  </MemoryRouter>,
-);
+const monter = () =>
+  render(
+    <MemoryRouter initialEntries={[`/attendance/validate?token=${TOKEN}`]}>
+      <PresenceValidationPage />
+    </MemoryRouter>,
+  );
 
-const seConnecter = async ({ email = EMAIL, identifiant = IDENTIFIANT, code = CODE } = {}) => {
-  await userEvent.type(await screen.findByLabelText(/^email$/i), email);
-  await userEvent.type(screen.getByLabelText(/identifiant unique/i), identifiant);
+const seConnecter = async ({ matricule = MATRICULE, code = CODE } = {}) => {
+  await userEvent.type(await screen.findByLabelText(/^matricule$/i), ` ${matricule} `);
   await userEvent.type(screen.getByLabelText(/code d'accès/i), code);
   await userEvent.click(screen.getByRole('button', { name: /se connecter/i }));
 };
@@ -71,8 +72,8 @@ afterEach(() => {
   localStorage.removeItem(CLE_JETON_ETUDIANT);
 });
 
-describe('PresenceValidationPage — connexion étudiante', () => {
-  it('transmet email, identifiant unique et code, puis conserve le jeton sous sa propre clé', async () => {
+describe('PresenceValidationPage : connexion étudiante', () => {
+  it('transmet matricule et code, puis conserve le jeton sous sa propre clé', async () => {
     server.use(...handlersParDefaut);
     mouchard = installerMouchard();
 
@@ -82,7 +83,7 @@ describe('PresenceValidationPage — connexion étudiante', () => {
     await waitFor(() => expect(mouchard.filtrer('POST', '/auth/student/login')).toHaveLength(1));
     const [{ corps }] = mouchard.filtrer('POST', '/auth/student/login');
 
-    expect(corps).toEqual({ email: EMAIL, identifiant_unique: IDENTIFIANT, code: CODE });
+    expect(corps).toEqual({ matricule: MATRICULE, code: CODE });
 
     // Le jeton est écrit sous la clé ÉTUDIANTE, jamais celle de l'admin.
     await waitFor(() => expect(localStorage.getItem(CLE_JETON_ETUDIANT)).toBe(JETON_ETUDIANT_TEST));
@@ -92,13 +93,12 @@ describe('PresenceValidationPage — connexion étudiante', () => {
     expect(await screen.findByRole('button', { name: /valider ma présence/i })).toBeInTheDocument();
   });
 
-  it("refuse localement un code incomplet, sans appeler le serveur", async () => {
+  it('refuse localement un code incomplet, sans appeler le serveur', async () => {
     server.use(...handlersParDefaut);
     mouchard = installerMouchard();
 
     monter();
-    await userEvent.type(await screen.findByLabelText(/^email$/i), EMAIL);
-    await userEvent.type(screen.getByLabelText(/identifiant unique/i), IDENTIFIANT);
+    await userEvent.type(await screen.findByLabelText(/^matricule$/i), MATRICULE);
     await userEvent.type(screen.getByLabelText(/code d'accès/i), '123');
     await userEvent.click(screen.getByRole('button', { name: /se connecter/i }));
 
@@ -106,11 +106,13 @@ describe('PresenceValidationPage — connexion étudiante', () => {
     expect(mouchard.filtrer('POST', '/auth/student/login')).toHaveLength(0);
   });
 
-  it('un 409 « code_absent » explique qu\'il faut réclamer le code', async () => {
+  it("un 409 « code_absent » explique qu'il faut réclamer le code", async () => {
     server.use(
       coursParJeton(),
       http.post(`${API}/auth/student/login`, () =>
-        echec("Aucun code d'accès n'a encore été envoyé. Demandez-le à votre administration.", 409, { code: 'code_absent' }),
+        echec("Aucun code d'accès n'a encore été envoyé. Demandez-le à votre administration.", 409, {
+          code: 'code_absent',
+        }),
       ),
     );
 
@@ -135,8 +137,8 @@ describe('PresenceValidationPage — connexion étudiante', () => {
   });
 });
 
-describe('PresenceValidationPage — scan authentifié', () => {
-  it("porte le jeton étudiant en Authorization, sans identifiant ni défi dans le corps", async () => {
+describe('PresenceValidationPage : scan authentifié', () => {
+  it('porte le jeton étudiant en Authorization, sans identifiant ni défi dans le corps', async () => {
     localStorage.setItem(CLE_JETON_ETUDIANT, JETON_ETUDIANT_TEST);
     server.use(
       ...handlersParDefaut,
@@ -152,7 +154,7 @@ describe('PresenceValidationPage — scan authentifié', () => {
     await waitFor(() => expect(mouchard.filtrer('POST', '/presence/scan')).toHaveLength(1));
     const [{ corps, autorisation }] = mouchard.filtrer('POST', '/presence/scan');
 
-    // Régression : ni « identifiant_unique » ni « scan_challenge » — l'étudiant
+    // Régression : ni « identifiant_unique » ni « scan_challenge » : l'étudiant
     // est désigné par le jeton, pas par le corps de la requête.
     expect(corps).not.toHaveProperty('identifiant_unique');
     expect(corps).not.toHaveProperty('scan_challenge');
@@ -163,7 +165,7 @@ describe('PresenceValidationPage — scan authentifié', () => {
     expect(await screen.findByText(/présence validée/i)).toBeInTheDocument();
   });
 
-  it('un 401 renvoie à la connexion et efface le jeton étudiant, pas celui de l\'admin', async () => {
+  it("un 401 renvoie à la connexion et efface le jeton étudiant, pas celui de l'admin", async () => {
     localStorage.setItem(CLE_JETON_ETUDIANT, JETON_ETUDIANT_TEST);
     localStorage.setItem('auth_token', 'jeton-admin-intact');
     server.use(
@@ -182,7 +184,7 @@ describe('PresenceValidationPage — scan authentifié', () => {
     // « Réessayer » retourne à l'écran principal : le jeton étant effacé, il
     // affiche le formulaire de connexion étudiant, jamais une redirection admin.
     await userEvent.click(screen.getByRole('button', { name: /réessayer/i }));
-    expect(await screen.findByLabelText(/^email$/i)).toBeInTheDocument();
+    expect(await screen.findByLabelText(/^matricule$/i)).toBeInTheDocument();
   });
 
   it("n'affiche pas le formulaire de connexion une fois le jeton présent", async () => {
@@ -192,11 +194,11 @@ describe('PresenceValidationPage — scan authentifié', () => {
     monter();
 
     expect(await screen.findByRole('button', { name: /valider ma présence/i })).toBeInTheDocument();
-    expect(screen.queryByLabelText(/^email$/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^matricule$/i)).not.toBeInTheDocument();
   });
 });
 
-describe('PresenceValidationPage — restitution des refus du serveur', () => {
+describe('PresenceValidationPage : restitution des refus du serveur', () => {
   const cas = [
     [410, 'Session expirée', /session expirée/i],
     [409, 'Présence déjà enregistrée', /déjà validée/i],
@@ -220,9 +222,7 @@ describe('PresenceValidationPage — restitution des refus du serveur', () => {
     localStorage.setItem(CLE_JETON_ETUDIANT, JETON_ETUDIANT_TEST);
     server.use(
       ...handlersParDefaut,
-      http.post(`${API}/presence/scan`, () =>
-        echec('La prise de présence est terminée depuis 10:10.', 403),
-      ),
+      http.post(`${API}/presence/scan`, () => echec('La prise de présence est terminée depuis 10:10.', 403)),
     );
 
     monter();

@@ -6,7 +6,6 @@ import {
   FiSmartphone,
   FiUser,
   FiArrowRight,
-  FiMail,
   FiLock,
   FiLogOut,
   FiClock,
@@ -42,16 +41,14 @@ const PresenceValidationPage = () => {
 
   // ─── Authentification étudiante ───
   //
-  // Le scan exige désormais un jeton étudiant (POST /auth/student/login,
-  // email + identifiant unique + code d'accès) : l'identifiant unique seul
-  // est déterministe (NOM_PRENOM_MATRICULE_FILIERE_ANNEE) et ne prouvait rien
-  // — n'importe quel camarade de promotion pouvait le reconstituer. Le jeton
+  // Le scan exige un jeton étudiant (POST /auth/student/login, matricule +
+  // code d'accès) : le matricule circule en clair et ne fait que désigner
+  // l'étudiant, le code à 6 chiffres est le seul secret. Le jeton
   // est conservé sous une clé DISTINCTE de celle de l'administrateur
   // (src/api/etudiant.js) : un même navigateur peut servir aux deux sans que
   // l'un n'écrase la session de l'autre.
   const [connecte, setConnecte] = useState(aUnJetonEtudiant());
-  const [email, setEmail] = useState('');
-  const [identifiantUnique, setIdentifiantUnique] = useState('');
+  const [matricule, setMatricule] = useState('');
   const [code, setCode] = useState('');
   const [loginErrors, setLoginErrors] = useState({});
   const [loginLoading, setLoginLoading] = useState(false);
@@ -108,7 +105,7 @@ const PresenceValidationPage = () => {
     };
   }, [qrToken]);
 
-  // Demande de la position, uniquement si la salle du cours l'exige — inutile
+  // Demande de la position, uniquement si la salle du cours l'exige : inutile
   // d'ouvrir une invite d'autorisation quand le serveur n'en fera rien.
   useEffect(() => {
     if (!cours?.verification?.gps_requis || position || positionRefusee) return;
@@ -150,8 +147,7 @@ const PresenceValidationPage = () => {
   const handleLogin = async (e) => {
     e.preventDefault();
     const erreurs = {};
-    if (!email.trim()) erreurs.email = "L'email est requis.";
-    if (!identifiantUnique.trim()) erreurs.identifiantUnique = "L'identifiant unique est requis.";
+    if (!matricule.trim()) erreurs.matricule = 'Le matricule est requis.';
     // Contrôle local : le serveur répond avec un message volontairement
     // générique, qui ne dirait pas à l'étudiant que son code est incomplet.
     if (code.trim().length !== LONGUEUR_CODE) {
@@ -167,8 +163,7 @@ const PresenceValidationPage = () => {
 
     try {
       const { data } = await apiEtudiant.post('/auth/student/login', {
-        email: email.trim(),
-        identifiant_unique: identifiantUnique.trim(),
+        matricule: matricule.trim(),
         code: code.trim(),
       });
 
@@ -196,8 +191,7 @@ const PresenceValidationPage = () => {
   const handleLogout = () => {
     effacerJetonEtudiant();
     setConnecte(false);
-    setEmail('');
-    setIdentifiantUnique('');
+    setMatricule('');
     setCode('');
   };
 
@@ -210,7 +204,7 @@ const PresenceValidationPage = () => {
 
     try {
       // L'étudiant est désigné par le jeton (apiEtudiant l'injecte) : plus
-      // d'identifiant posté dans le corps, et plus de défi anti-fraude — voir
+      // d'identifiant posté dans le corps, et plus de défi anti-fraude, voir
       // le docblock de connexion ci-dessus.
       const { data } = await apiEtudiant.post('/presence/scan', {
         token: qrToken,
@@ -238,7 +232,7 @@ const PresenceValidationPage = () => {
       const msg = err.response?.data?.message;
       if (status === 401) {
         // Jeton étudiant expiré ou révoqué : retour à l'écran de connexion,
-        // pas à celui de l'administrateur — ce sont deux sessions distinctes.
+        // pas à celui de l'administrateur : ce sont deux sessions distinctes.
         effacerJetonEtudiant();
         setConnecte(false);
         setError('Votre session a expiré. Reconnectez-vous pour valider votre présence.');
@@ -447,7 +441,7 @@ const PresenceValidationPage = () => {
             </div>
           )}
 
-          {/* ─── Étape A : connexion (email + identifiant + code) ─────── */}
+          {/* ─── Étape A : connexion (matricule + code) ─────── */}
           {!connecte && (
             <form onSubmit={handleLogin} className="space-y-5">
               {loginErrors.general && (
@@ -470,54 +464,28 @@ const PresenceValidationPage = () => {
               <div className="space-y-2">
                 <label
                   className="block text-xs font-semibold text-on-surface-variant ml-1 uppercase tracking-wider"
-                  htmlFor="email"
+                  htmlFor="matricule"
                 >
-                  Email
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-on-surface-variant">
-                    <FiMail size={16} />
-                  </div>
-                  <input
-                    ref={inputRef}
-                    id="email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="votre.email@uac.bj"
-                    disabled={loginLoading}
-                    autoComplete="email"
-                    className="w-full bg-surface-container-lowest border-2 border-outline-variant/20 rounded-xl pl-11 pr-4 py-3.5 text-base focus:border-primary focus:outline-none transition-all disabled:opacity-60"
-                  />
-                </div>
-                {loginErrors.email && <p className="text-xs text-statut-erreur ml-1">{loginErrors.email}</p>}
-              </div>
-
-              <div className="space-y-2">
-                <label
-                  className="block text-xs font-semibold text-on-surface-variant ml-1 uppercase tracking-wider"
-                  htmlFor="identifiant"
-                >
-                  Identifiant unique
+                  Matricule
                 </label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-on-surface-variant">
                     <FiUser size={16} />
                   </div>
                   <input
-                    id="identifiant"
+                    ref={inputRef}
+                    id="matricule"
                     type="text"
-                    value={identifiantUnique}
-                    onChange={(e) => setIdentifiantUnique(e.target.value)}
-                    placeholder="Ex: DOE_JOHN_22A1234_GLT_L3"
+                    value={matricule}
+                    onChange={(e) => setMatricule(e.target.value)}
+                    placeholder="Ex. 24-1043"
                     disabled={loginLoading}
-                    autoComplete="off"
+                    autoComplete="username"
+                    autoCapitalize="characters"
                     className="w-full bg-surface-container-lowest border-2 border-outline-variant/20 rounded-xl pl-11 pr-4 py-3.5 text-base font-mono focus:border-primary focus:outline-none transition-all disabled:opacity-60"
                   />
                 </div>
-                {loginErrors.identifiantUnique && (
-                  <p className="text-xs text-statut-erreur ml-1">{loginErrors.identifiantUnique}</p>
-                )}
+                {loginErrors.matricule && <p className="text-xs text-statut-erreur ml-1">{loginErrors.matricule}</p>}
               </div>
 
               <div className="space-y-2">
