@@ -243,31 +243,22 @@ paths:
       summary: Connexion d'un étudiant (matricule + code d'accès)
       description: >
         Délivre un jeton Sanctum de capacité « etudiant ». Ce jeton est refusé
-        sur toutes les routes /admin/*. Le format court (matricule + code) est
-        celui de l'application ; l'ancien format (email + identifiant unique +
-        code) reste accepté pour les applications déjà installées. Limite :
-        5 essais par minute et par compte, 20 par minute et par IP.
+        sur toutes les routes /admin/*. Limite : 5 essais par minute et par
+        matricule, 20 par minute et par IP.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [code]
+              required: [matricule, code]
               properties:
                 matricule:
                   type: string
-                  description: Insensible à la casse et aux espaces. Requis sans email.
+                  description: Insensible à la casse et aux espaces
                 code:
                   type: string
                   description: Code d'accès à 6 chiffres reçu par e-mail
-                email:
-                  type: string
-                  format: email
-                  description: Ancien format, requis sans matricule
-                identifiant_unique:
-                  type: string
-                  description: Ancien format, requis avec email
       responses:
         '200':
           description: Jeton délivré

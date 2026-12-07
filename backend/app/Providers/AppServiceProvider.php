@@ -119,9 +119,9 @@ class AppServiceProvider extends ServiceProvider
         // Rate Limiting pour le login étudiant (app mobile).
         // Le matricule circule en clair : seul le code à 6 chiffres est secret,
         // et sans limite il serait énumérable par force brute. Double clé : par
-        // compte (matricule, ou email pour l'ancien format) ET par IP.
+        // matricule ET par IP.
         RateLimiter::for('student-login', function (Request $request) {
-            $compte = mb_strtolower(trim((string) ($request->input('matricule') ?: $request->input('email'))));
+            $compte = mb_strtolower(trim((string) $request->input('matricule')));
 
             return [
                 Limit::perMinute(5)->by('student-login:compte:' . $compte)

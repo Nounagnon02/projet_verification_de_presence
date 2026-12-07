@@ -8,13 +8,12 @@ use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
- * Connexion étudiante avec le code d'accès.
+ * Connexion étudiante : matricule + code d'accès.
  *
- * Régression : l'email et l'identifiant unique sont tous deux déterministes
- * (NOM_PRENOM_MATRICULE_FILIERE_ANNEE, voir IdentifiantService), n'importe
- * quel camarade de promotion pouvait les reconstituer et se connecter à la
- * place d'un autre. Le code d'accès est le seul des trois facteurs à être
- * secret.
+ * Le matricule circule en clair, il ne fait que désigner l'étudiant ; le code
+ * d'accès est le seul secret. L'ancien format (email + identifiant unique +
+ * code) est retiré : il n'ajoutait aucune protection, l'email et l'identifiant
+ * étant déterministes (voir IdentifiantService).
  */
 class StudentLoginTest extends TestCase
 {
@@ -41,9 +40,8 @@ class StudentLoginTest extends TestCase
     private function connecter(Etudiant $etudiant, string $code): \Illuminate\Testing\TestResponse
     {
         return $this->postJson('/api/auth/student/login', [
-            'email'              => $etudiant->email,
-            'identifiant_unique' => $etudiant->identifiant_unique,
-            'code'               => $code,
+            'matricule' => $etudiant->matricule,
+            'code'      => $code,
         ]);
     }
 
@@ -69,30 +67,6 @@ class StudentLoginTest extends TestCase
         $this->connecter($etudiant, '999999')
             ->assertStatus(422)
             ->assertJsonPath('message', 'Identifiants invalides.');
-    }
-
-    public function test_email_inconnu_donne_exactement_le_meme_message_que_le_mauvais_code(): void
-    {
-        // Aucun oracle : un email qui n'existe pas ne doit pas se distinguer
-        // d'un email existant avec un mauvais code.
-        $reponse = $this->postJson('/api/auth/student/login', [
-            'email'              => 'personne-'.Str::random(8).'@example.test',
-            'identifiant_unique' => 'PEU_IMPORTE',
-            'code'               => '000000',
-        ]);
-
-        $reponse->assertStatus(422)->assertJsonPath('message', 'Identifiants invalides.');
-    }
-
-    public function test_identifiant_errone_donne_le_meme_message_generique(): void
-    {
-        $etudiant = $this->etudiantAvecCode('111222');
-
-        $this->postJson('/api/auth/student/login', [
-            'email'              => $etudiant->email,
-            'identifiant_unique' => 'UN_AUTRE_IDENTIFIANT',
-            'code'               => '111222',
-        ])->assertStatus(422)->assertJsonPath('message', 'Identifiants invalides.');
     }
 
     public function test_etudiant_sans_code_recoit_un_409_explicite(): void
@@ -166,19 +140,22 @@ class StudentLoginTest extends TestCase
             ->assertStatus(422)->assertJsonPath('message', 'Identifiants invalides.');
     }
 
-    public function test_ni_matricule_ni_email_est_refuse(): void
+    public function test_sans_matricule_est_refuse(): void
     {
         $this->postJson('/api/auth/student/login', ['code' => '111222'])->assertStatus(422);
     }
 
-    public function test_email_sans_identifiant_unique_est_refuse(): void
+    public function test_l_ancien_format_email_et_identifiant_est_refuse(): void
     {
-        // L'ancien format reste complet ou n'est pas accepté : l'email seul ne
-        // doit pas devenir une seconde voie courte, moins protégée.
+        // Retiré : l'email et l'identifiant unique ne doivent plus ouvrir de
+        // session, même exacts et accompagnés du bon code.
         $etudiant = $this->etudiantAvecCode('111222');
 
-        $this->postJson('/api/auth/student/login', ['email' => $etudiant->email, 'code' => '111222'])
-            ->assertStatus(422);
+        $this->postJson('/api/auth/student/login', [
+            'email'              => $etudiant->email,
+            'identifiant_unique' => $etudiant->identifiant_unique,
+            'code'               => '111222',
+        ])->assertStatus(422);
     }
 
     public function test_les_essais_sont_limites_par_matricule(): void

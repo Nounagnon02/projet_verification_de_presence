@@ -14,10 +14,9 @@ use Illuminate\Support\Facades\Validator;
 class StudentAuthController extends Controller
 {
     /**
-     * Message unique de refus. Distinguer « email inconnu », « identifiant
-     * erroné » et « code erroné » transformerait la connexion en oracle : le
-     * premier message dirait quel étudiant existe, le second confirmerait un
-     * identifiant deviné. Un seul et même texte pour les trois.
+     * Message unique de refus. Distinguer « matricule inconnu » et « code
+     * erroné » transformerait la connexion en oracle : le premier message
+     * dirait quel étudiant existe. Un seul et même texte pour les deux.
      */
     private const REFUS = 'Identifiants invalides.';
 
@@ -30,18 +29,13 @@ class StudentAuthController extends Controller
      * IdentifiantService) mais allongeait la saisie : la sécurité repose sur
      * le code et sur la limite d'essais par compte (AppServiceProvider).
      *
-     * L'ancien format (email + identifiant unique + code) reste accepté pour
-     * les applications déjà installées qui l'envoient encore.
-     *
      * POST /api/auth/student/login
      */
     public function login(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'matricule'          => 'required_without:email|nullable|string|max:64',
-            'email'              => 'required_without:matricule|nullable|email',
-            'identifiant_unique' => 'required_with:email|nullable|string',
-            'code'               => 'required|string',
+            'matricule' => 'required|string|max:64',
+            'code'      => 'required|string',
         ]);
 
         if ($validator->fails()) {
@@ -54,11 +48,8 @@ class StudentAuthController extends Controller
 
         // Casse et espaces ignorés : un matricule tapé au clavier du téléphone
         // arrive souvent avec une majuscule ou un espace en trop.
-        $etudiant = $request->filled('matricule')
-            ? Etudiant::whereRaw('LOWER(matricule) = ?', [mb_strtolower(trim((string) $request->input('matricule')))])->first()
-            : Etudiant::where('email', $request->email)
-                ->where('identifiant_unique', $request->identifiant_unique)
-                ->first();
+        $etudiant = Etudiant::whereRaw('LOWER(matricule) = ?', [mb_strtolower(trim((string) $request->input('matricule')))])
+            ->first();
 
         if (!$etudiant) {
             return response()->json([
