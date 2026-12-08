@@ -130,11 +130,12 @@ class Evenement extends Model
 
     /**
      * Expiration à donner à un token généré maintenant : la durée de vie
-     * nominale, plafonnée à la fermeture de la fenêtre de scan.
+     * nominale, augmentée de la marge demandée, plafonnée à la fermeture de la
+     * fenêtre de scan.
      */
-    public function expirationTokenDepuis(Carbon $maintenant): Carbon
+    public function expirationTokenDepuis(Carbon $maintenant, int $margeSecondes = 0): Carbon
     {
-        $expiration = $maintenant->copy()->addSeconds(ParametreGlobal::actuel()->qr_ttl_secondes);
+        $expiration = $maintenant->copy()->addSeconds(ParametreGlobal::actuel()->qr_ttl_secondes + $margeSecondes);
         $fermeture  = $this->fermetureScan();
 
         return $expiration->greaterThan($fermeture) ? $fermeture : $expiration;

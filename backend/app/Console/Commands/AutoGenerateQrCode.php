@@ -15,6 +15,9 @@ class AutoGenerateQrCode extends Command
     protected $signature = 'qrcode:auto-generate';
     protected $description = 'Génère et fait tourner les QR codes des cours dont la fenêtre de présence est ouverte';
 
+    /** Chevauchement entre un jeton et son remplaçant. */
+    public const MARGE_ROTATION_SECONDES = 20;
+
     public function handle(): int
     {
         $maintenant = now();
@@ -50,7 +53,12 @@ class AutoGenerateQrCode extends Command
                 ->where('actif', true)
                 ->update(['actif' => false]);
 
-            $expireAt = $evenement->expirationTokenDepuis($maintenant);
+            // La marge couvre le retard du passage suivant (démarrage de PHP,
+            // file d'attente) : sans elle, le jeton expirait quelques secondes
+            // avant d'être remplacé, et aucun QR n'était valide entre les deux.
+            // Elle n'allonge pas la vie réelle d'un jeton : le passage suivant
+            // le désactive dès qu'il crée son remplaçant.
+            $expireAt = $evenement->expirationTokenDepuis($maintenant, self::MARGE_ROTATION_SECONDES);
 
             QrCode::create([
                 'evenement_id' => $evenement->id,

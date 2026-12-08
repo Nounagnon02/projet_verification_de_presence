@@ -37,7 +37,10 @@ if [ "${ENABLE_SCHEDULER:-false}" = "true" ]; then
     (
         while true; do
             runuser -u www-data -- php artisan schedule:run >> /dev/null 2>&1 || true
-            sleep 60
+            # Réveil au début de la minute suivante, et non 60 s après la fin du
+            # passage : la durée de schedule:run s'ajoutait sinon à chaque tour,
+            # et la rotation des QR dérivait au-delà de leur expiration.
+            sleep $(( 60 - $(date +%s) % 60 ))
         done
     ) &
 fi

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Presence;
 
+use App\Console\Commands\AutoGenerateQrCode;
 use App\Models\AnneeAcademique;
 use App\Models\Ec;
 use App\Models\Etudiant;
@@ -236,6 +237,45 @@ class ScanWindowTest extends TestCase
         $this->assertNotNull($second, "L'événement déjà « en_cours » doit rester éligible à la rotation.");
         $this->assertNotSame($premier->token, $second->token, 'Le token doit changer à chaque passage.');
         $this->assertFalse((bool) $premier->fresh()->actif, "L'ancien token doit être désactivé.");
+    }
+
+    /**
+     * Régression : le jeton expirait 60 s après sa création alors que le passage
+     * suivant du planificateur arrivait quelques secondes plus tard ; aucun QR
+     * n'était valide entre les deux. La rotation automatique donne donc au jeton
+     * une marge, toujours plafonnée à la fermeture.
+     */
+    public function test_la_rotation_automatique_chevauche_le_jeton_suivant(): void
+    {
+        Carbon::setTestNow(today()->setTimeFromTimeString('09:50:00'));
+
+        $this->artisan('qrcode:auto-generate')->assertSuccessful();
+
+        $premier = QrCode::where('evenement_id', $this->evenement->id)->where('actif', true)->sole();
+        $this->assertSame(
+            today()->setTimeFromTimeString('09:51:00')
+                ->addSeconds(AutoGenerateQrCode::MARGE_ROTATION_SECONDES)->format('H:i:s'),
+            $premier->expire_at->format('H:i:s'),
+            'Le jeton doit survivre au retard du passage suivant.'
+        );
+
+        // Passage suivant en retard de 10 s : l'ancien jeton est encore valide,
+        // puis le remplaçant le désactive.
+        Carbon::setTestNow(today()->setTimeFromTimeString('09:51:10'));
+        $this->assertTrue($premier->expire_at->isFuture(), 'Aucun trou entre deux jetons.');
+
+        $this->artisan('qrcode:auto-generate')->assertSuccessful();
+
+        $this->assertFalse((bool) $premier->fresh()->actif, 'Le remplaçant doit désactiver le jeton précédent.');
+
+        // Près de la fermeture (10:10), la marge ne prolonge pas la fenêtre.
+        $this->assertSame(
+            '10:10:00',
+            $this->evenement->expirationTokenDepuis(
+                today()->setTimeFromTimeString('10:09:30'),
+                AutoGenerateQrCode::MARGE_ROTATION_SECONDES
+            )->format('H:i:s')
+        );
     }
 
     public function test_aucune_generation_hors_fenetre(): void
