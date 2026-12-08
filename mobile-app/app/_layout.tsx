@@ -43,6 +43,7 @@ export default function RootLayout() {
             <Stack.Screen name="index" />
             <Stack.Screen name="login" options={{ presentation: 'fullScreenModal' }} />
             <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="presence-validee" options={{ animation: 'fade' }} />
           </Stack>
           <Toast config={toastConfig} />
         </AuthProvider>

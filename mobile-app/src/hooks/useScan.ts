@@ -20,7 +20,12 @@ export function useScan() {
   const [lastResult, setLastResult] = useState<ScanResponse | null>(null);
 
   const submitScan = useCallback(
-    async (qrToken: string): Promise<ScanResponse> => {
+    async (
+      qrToken: string,
+      // confirmationEcran : l'appelant affiche son propre écran de succès,
+      // le toast ferait doublon. Les refus restent signalés par un toast.
+      options: { confirmationEcran?: boolean } = {},
+    ): Promise<ScanResponse> => {
       if (!fingerprint) {
         throw new Error('Empreinte appareil non disponible.');
       }
@@ -66,7 +71,9 @@ export function useScan() {
 
         // 4. Notifier l'utilisateur
         if (result.success) {
-          showToast('success', 'Présence validée !', result.message);
+          if (!options.confirmationEcran) {
+            showToast('success', 'Présence validée !', result.message);
+          }
         } else if (result.double_scan_detected) {
           showToast('warning', 'Double scan détecté', result.message);
         } else {

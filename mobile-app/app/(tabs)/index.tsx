@@ -12,10 +12,18 @@ export default function ScannerTab() {
   const handleScan = useCallback(
     async (data: string) => {
       try {
-        const result = await submitScan(data);
-        // Navigation automatique vers l'historique si succès
+        const result = await submitScan(data, { confirmationEcran: true });
+        // Écran de confirmation identique à celui de la page web de validation.
         if (result.success) {
-          setTimeout(() => router.push('/(tabs)/history'), 500);
+          router.push({
+            pathname: '/presence-validee',
+            params: {
+              cours: result.data?.cours ?? '',
+              heure_debut: result.data?.heure_debut ?? '',
+              heure_fin: result.data?.heure_fin ?? '',
+              etudiant: result.data?.etudiant ?? '',
+            },
+          });
         }
       } catch {
         // useScan affiche déjà le toast d'erreur

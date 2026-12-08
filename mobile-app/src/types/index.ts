@@ -57,6 +57,9 @@ export interface ScanResponse {
     /** Format H:i:s, horodaté par le serveur. */
     heure?: string;
     cours?: string;
+    /** Horaires du cours, format H:i. */
+    heure_debut?: string;
+    heure_fin?: string;
     verification?: Record<string, unknown>;
   };
   presence?: Presence;

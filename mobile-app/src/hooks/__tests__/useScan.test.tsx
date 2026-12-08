@@ -69,6 +69,30 @@ beforeEach(() => {
   clientMock.get.mockResolvedValue({ data: {} });
 });
 
+describe('useScan — écran de confirmation', () => {
+  it('ne_double_pas_l_ecran_de_confirmation_par_un_toast', async () => {
+    clientMock.post.mockResolvedValue({ data: { success: true, message: 'ok' } });
+
+    const { result } = await monter();
+    await act(async () => {
+      await result.current.submitScan(JETON_QR, { confirmationEcran: true });
+    });
+
+    expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  it('garde_le_toast_de_succes_sans_ecran_de_confirmation', async () => {
+    clientMock.post.mockResolvedValue({ data: { success: true, message: 'ok' } });
+
+    const { result } = await monter();
+    await act(async () => {
+      await result.current.submitScan(JETON_QR);
+    });
+
+    expect(toastMock).toHaveBeenCalledWith('success', 'Présence validée !', 'ok');
+  });
+});
+
 describe('useScan — corps de la requête', () => {
   it('envoie_le_jeton_et_les_facteurs_sans_identifiant_ni_defi', async () => {
     clientMock.post.mockResolvedValue({
