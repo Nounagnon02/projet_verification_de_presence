@@ -203,6 +203,10 @@ final class EnregistrementPresence
             'matricule' => $etudiant->matricule,
             'heure'     => $maintenant->format('H:i:s'),
             'cours'     => $evenement->ec?->intitule ?? 'Cours',
+            // Horaires du cours, pour l'écran de confirmation de l'application
+            // mobile : sans eux, elle devait refaire un appel pour les afficher.
+            'heure_debut' => substr((string) $evenement->heure_debut, 0, 5),
+            'heure_fin'   => substr((string) $evenement->heure_fin, 0, 5),
         ];
     }
 }

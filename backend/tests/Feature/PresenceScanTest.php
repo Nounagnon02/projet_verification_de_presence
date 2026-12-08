@@ -142,7 +142,7 @@ class PresenceScanTest extends TestCase
             ->assertJsonStructure([
                 'success',
                 'message',
-                'data' => ['etudiant', 'matricule', 'heure', 'cours'],
+                'data' => ['etudiant', 'matricule', 'heure', 'cours', 'heure_debut', 'heure_fin'],
             ])
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.matricule', 'TEST-001');
