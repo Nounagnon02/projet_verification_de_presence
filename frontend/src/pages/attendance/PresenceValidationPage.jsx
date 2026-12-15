@@ -499,7 +499,7 @@ const PresenceValidationPage = () => {
                     type="text"
                     value={matricule}
                     onChange={(e) => setMatricule(e.target.value)}
-                    placeholder="Ex. 24-1043"
+                    placeholder="Ex. 12345678"
                     disabled={loginLoading}
                     autoComplete="username"
                     autoCapitalize="characters"
