@@ -120,6 +120,26 @@ class AppServiceProvider extends ServiceProvider
         // Le matricule circule en clair : seul le code à 6 chiffres est secret,
         // et sans limite il serait énumérable par force brute. Double clé : par
         // matricule ET par IP.
+        // Demande de code de connexion : un envoi par matricule toutes les 45 s
+        // (le délai affiché par l'application avant « Renvoyer le code »), et
+        // un plafond par adresse IP contre l'envoi d'e-mails en rafale.
+        RateLimiter::for('student-code', function (Request $request) {
+            $compte = mb_strtolower(trim((string) $request->input('matricule')));
+
+            return [
+                Limit::perSecond(1, 45)->by('student-code:compte:' . $compte)
+                    ->response(fn(Request $r, array $h) => response()->json([
+                        'success' => false,
+                        'message' => 'Un code vient déjà d\'être envoyé. Patientez avant d\'en demander un autre.',
+                    ], 429, $h)),
+                Limit::perMinute(10)->by('student-code:ip:' . $request->ip())
+                    ->response(fn(Request $r, array $h) => response()->json([
+                        'success' => false,
+                        'message' => 'Trop de demandes depuis cette adresse. Réessayez plus tard.',
+                    ], 429, $h)),
+            ];
+        });
+
         RateLimiter::for('student-login', function (Request $request) {
             $compte = mb_strtolower(trim((string) $request->input('matricule')));
 

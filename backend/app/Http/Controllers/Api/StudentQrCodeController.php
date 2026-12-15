@@ -107,7 +107,8 @@ class StudentQrCodeController extends Controller
         return $this->successResponse([
             'token'       => $qrCode->token,
             'expire_at'   => $qrCode->expire_at?->toIso8601String(),
-            'expires_in'  => max(0, $maintenant->diffInSeconds($qrCode->expire_at, false)),
+            // Carbon 3 renvoie des secondes fractionnaires : on expose un entier.
+            'expires_in'  => max(0, (int) floor($maintenant->diffInSeconds($qrCode->expire_at, false))),
             // Image fournie par le serveur : l'application mobile n'a aucune
             // bibliothèque de rendu QR à embarquer, et le token ne sort pas du
             // système pour être transformé en image.

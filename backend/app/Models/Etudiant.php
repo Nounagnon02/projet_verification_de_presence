@@ -36,10 +36,12 @@ class Etudiant extends Model
      */
     protected $hidden = [
         'code_acces',
+        'code_acces_expire_a',
     ];
 
     protected $casts = [
         'est_responsable' => 'boolean',
+        'code_acces_expire_a' => 'datetime',
     ];
 
     public function filiere(): BelongsTo

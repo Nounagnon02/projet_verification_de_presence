@@ -32,7 +32,10 @@ class StudentLoginTest extends TestCase
             'email' => strtolower("sl-{$sfx}@example.test"), 'identifiant_unique' => 'SL_' . $sfx,
         ]);
 
-        $etudiant->forceFill(['code_acces' => Hash::make($code)])->save();
+        $etudiant->forceFill([
+            'code_acces'          => Hash::make($code),
+            'code_acces_expire_a' => now()->addMinutes(2),
+        ])->save();
 
         return $etudiant;
     }
@@ -66,10 +69,10 @@ class StudentLoginTest extends TestCase
 
         $this->connecter($etudiant, '999999')
             ->assertStatus(422)
-            ->assertJsonPath('message', 'Identifiants invalides.');
+            ->assertJsonPath('message', 'Matricule ou code invalide, ou code expiré. Demandez un nouveau code.');
     }
 
-    public function test_etudiant_sans_code_recoit_un_409_explicite(): void
+    public function test_etudiant_sans_code_demande_est_refuse(): void
     {
         $sfx = Str::random(6);
         $etudiant = Etudiant::create([
@@ -78,9 +81,45 @@ class StudentLoginTest extends TestCase
             'email' => strtolower("nc-{$sfx}@example.test"), 'identifiant_unique' => 'NC_' . $sfx,
         ]);
 
-        $this->connecter($etudiant, '000000')
-            ->assertStatus(409)
-            ->assertJsonPath('code', 'code_absent');
+        $this->connecter($etudiant, '000000')->assertStatus(422);
+    }
+
+    public function test_un_code_fixe_sans_echeance_est_refuse(): void
+    {
+        // Codes attribués avant les codes à usage unique : plus de code fixe.
+        $etudiant = $this->etudiantAvecCode('111222');
+        $etudiant->forceFill(['code_acces_expire_a' => null])->save();
+
+        $this->connecter($etudiant, '111222')->assertStatus(422);
+    }
+
+    public function test_un_code_expire_est_refuse(): void
+    {
+        $etudiant = $this->etudiantAvecCode('111222');
+        $etudiant->forceFill(['code_acces_expire_a' => now()->subMinute()])->save();
+
+        $this->connecter($etudiant, '111222')->assertStatus(422);
+    }
+
+    public function test_un_etudiant_connecte_peut_lire_son_profil(): void
+    {
+        // L'application mobile appelle /api/user à chaque démarrage : la route
+        // échouait en 500 pour un jeton étudiant (relation « etablissement »
+        // absente du modèle Etudiant), ce qui pouvait déconnecter l'étudiant.
+        $etudiant = $this->etudiantAvecCode();
+        $token = $etudiant->createToken('mobile')->plainTextToken;
+
+        $this->withToken($token)->getJson('/api/user')
+            ->assertOk()
+            ->assertJsonPath('matricule', $etudiant->matricule);
+    }
+
+    public function test_le_code_ne_sert_qu_une_fois(): void
+    {
+        $etudiant = $this->etudiantAvecCode('111222');
+
+        $this->connecter($etudiant, '111222')->assertOk();
+        $this->connecter($etudiant, '111222')->assertStatus(422);
     }
 
     public function test_la_connexion_revoque_les_jetons_precedents(): void
@@ -134,10 +173,10 @@ class StudentLoginTest extends TestCase
         $etudiant = $this->etudiantAvecCode('111222');
 
         $this->postJson('/api/auth/student/login', ['matricule' => $etudiant->matricule, 'code' => '999999'])
-            ->assertStatus(422)->assertJsonPath('message', 'Identifiants invalides.');
+            ->assertStatus(422)->assertJsonPath('message', 'Matricule ou code invalide, ou code expiré. Demandez un nouveau code.');
 
         $this->postJson('/api/auth/student/login', ['matricule' => 'INCONNU-' . Str::random(6), 'code' => '111222'])
-            ->assertStatus(422)->assertJsonPath('message', 'Identifiants invalides.');
+            ->assertStatus(422)->assertJsonPath('message', 'Matricule ou code invalide, ou code expiré. Demandez un nouveau code.');
     }
 
     public function test_sans_matricule_est_refuse(): void

@@ -237,6 +237,36 @@ paths:
   # Ces routes existaient sans être documentées. Conséquence directe : un scan
   # de sécurité piloté par cette spécification ne les testait pas — alors que
   # ce sont précisément les points d'entrée non authentifiés du système.
+  /auth/student/request-code:
+    post:
+      tags: [Auth Étudiant]
+      summary: Envoi d'un code de connexion à usage unique par e-mail
+      description: >
+        Tire un code à 6 chiffres valable 2 minutes et l'envoie à l'adresse
+        e-mail de l'étudiant. La réponse est identique que le matricule existe
+        ou non. Limite : une demande toutes les 45 s par matricule, 10 par
+        minute et par IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [matricule]
+              properties:
+                matricule:
+                  type: string
+                  description: Insensible à la casse et aux espaces
+      responses:
+        '200':
+          description: Demande prise en compte (champ duree_minutes)
+        '422':
+          description: Matricule manquant
+        '429':
+          description: Demande trop rapprochée (limitation de débit)
+        '503':
+          description: Envoi de l'e-mail impossible
+
   /auth/student/login:
     post:
       tags: [Auth Étudiant]
@@ -258,14 +288,14 @@ paths:
                   description: Insensible à la casse et aux espaces
                 code:
                   type: string
-                  description: Code d'accès à 6 chiffres reçu par e-mail
+                  description: >
+                    Code à 6 chiffres demandé via /auth/student/request-code.
+                    Valable 2 minutes, utilisable une seule fois.
       responses:
         '200':
-          description: Jeton délivré
-        '409':
-          description: Aucun code d'accès n'a encore été attribué (code « code_absent »)
+          description: Jeton délivré ; le code est effacé
         '422':
-          description: Identifiants invalides (message unique, sans oracle)
+          description: Matricule ou code invalide, ou code expiré (message unique, sans oracle)
         '429':
           description: Trop de tentatives (limitation de débit)
 

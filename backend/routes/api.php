@@ -60,6 +60,8 @@ Route::get('/health', function () {
 // ============================================================
 // Authentification étudiant (app mobile)
 // ============================================================
+Route::post('/auth/student/request-code', [StudentAuthController::class, 'requestCode'])
+    ->middleware('throttle:student-code');
 Route::post('/auth/student/login', [StudentAuthController::class, 'login'])
     ->middleware('throttle:student-login');
 Route::get('/auth/student/me', [StudentAuthController::class, 'me'])
@@ -325,7 +327,11 @@ Route::middleware('auth:sanctum')->group(function () {
         // Sans lui, les ecrans d'administration devaient aller le chercher dans la
         // liste globale des etablissements — une route reservee au super admin, donc
         // un 404 silencieux pour tout admin de faculte.
-        $user->loadMissing('etablissement');
+        // Seul User porte cette relation : un jeton etudiant (modele Etudiant)
+        // faisait echouer la route en 500.
+        if ($user instanceof \App\Models\User) {
+            $user->loadMissing('etablissement');
+        }
         $data = $user->toArray();
 
         // Enrichir avec les données étudiant si disponibles
