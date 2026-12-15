@@ -1,158 +1,277 @@
-import { View, Text, Image, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  Pressable,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  ActivityIndicator,
+} from 'react-native';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { useAuth, ErreurConnexion } from '../src/auth/AuthContext';
-import { Button } from '../src/components/ui/Button';
-import { Input } from '../src/components/ui/Input';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ArrowRight, ChevronLeft, Mail } from 'lucide-react-native';
+import { useAuth } from '../src/auth/AuthContext';
 import { showToast } from '../src/utils/toast-config';
-import { IdCard, Lock } from 'lucide-react-native';
+import { CoinsQr, Logo } from '../src/components/ui/Marque';
 
-/** Longueur exacte du code d'accès tiré et envoyé par l'administration. */
+/**
+ * Connexion en deux étapes, sans code fixe.
+ *
+ *   1. l'étudiant saisit son matricule et demande un code ;
+ *   2. il saisit le code à 6 chiffres reçu par e-mail, valable quelques
+ *      minutes et utilisable une seule fois.
+ *
+ * Le délai avant « Renvoyer le code » reprend la limite du serveur
+ * (une demande toutes les 45 s par matricule).
+ */
 const LONGUEUR_CODE = 6;
-
-interface ErreursFormulaire {
-  matricule?: string;
-  code?: string;
-}
+const DELAI_RENVOI_S = 45;
 
 export default function LoginScreen() {
-  const { login, isAuthenticated } = useAuth();
+  const { login, demanderCode, isAuthenticated } = useAuth();
+  const [etape, setEtape] = useState<1 | 2>(1);
   const [matricule, setMatricule] = useState('');
   const [code, setCode] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState<ErreursFormulaire>({});
-  // Message d'aide affiché quand le serveur répond « code_absent » : l'étudiant
-  // ne peut rien corriger lui-même, il doit réclamer son code.
-  const [codeAbsent, setCodeAbsent] = useState(false);
+  const [envoi, setEnvoi] = useState(false);
+  const [connexion, setConnexion] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [dureeMinutes, setDureeMinutes] = useState(2);
+  const [attente, setAttente] = useState(0);
+  const champCode = useRef<TextInput>(null);
+  // Le bouton du bas ne doit pas passer sous la barre de navigation Android.
+  const insets = useSafeAreaInsets();
 
-  if (isAuthenticated) {
-    router.replace('/(tabs)');
-    return null;
-  }
+  // Compte à rebours avant de pouvoir redemander un code.
+  useEffect(() => {
+    if (attente <= 0) return;
+    const minuterie = setTimeout(() => setAttente((s) => s - 1), 1000);
+    return () => clearTimeout(minuterie);
+  }, [attente]);
 
-  async function handleLogin() {
-    const newErrors: ErreursFormulaire = {};
-    if (!matricule.trim()) newErrors.matricule = 'Le matricule est requis.';
-    // Contrôle local : le serveur répond 422 avec un message volontairement
-    // générique, qui ne dirait pas à l'étudiant que son code est incomplet.
-    if (code.trim().length !== LONGUEUR_CODE) {
-      newErrors.code = `Le code d'accès comporte ${LONGUEUR_CODE} chiffres.`;
-    }
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
+  // Session ouverte (ou connexion réussie) : on quitte l'écran. Naviguer
+  // dans un effet, et non pendant le rendu, évite l'avertissement React
+  // « Cannot update a component while rendering a different component ».
+  useEffect(() => {
+    if (isAuthenticated) router.replace('/(tabs)');
+  }, [isAuthenticated]);
+
+  if (isAuthenticated) return null;
+
+  async function recevoirCode() {
+    if (!matricule.trim()) {
+      setErreur('Le matricule est requis.');
       return;
     }
-    setErrors({});
-    setCodeAbsent(false);
-
-    setLoading(true);
+    setErreur(null);
+    setEnvoi(true);
     try {
-      await login(matricule.trim(), code.trim());
-      router.replace('/(tabs)');
+      const { dureeMinutes: duree } = await demanderCode(matricule.trim());
+      setDureeMinutes(duree);
+      setCode('');
+      setAttente(DELAI_RENVOI_S);
+      setEtape(2);
+      setTimeout(() => champCode.current?.focus(), 300);
     } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : 'Identifiants invalides.';
-
-      if (err instanceof ErreurConnexion && err.codeMetier === 'code_absent') {
-        setCodeAbsent(true);
-        showToast('error', "Code d'accès manquant", message);
-        return;
-      }
-
-      showToast('error', 'Échec de connexion', message);
+      const message = err instanceof Error ? err.message : "Le code n'a pas pu être envoyé.";
+      showToast('error', 'Envoi impossible', message);
     } finally {
-      setLoading(false);
+      setEnvoi(false);
     }
   }
+
+  async function seConnecter() {
+    if (code.length !== LONGUEUR_CODE) {
+      setErreur(`Le code comporte ${LONGUEUR_CODE} chiffres.`);
+      return;
+    }
+    setErreur(null);
+    setConnexion(true);
+    try {
+      // La redirection est faite par l'effet ci-dessus, dès que la session existe.
+      await login(matricule.trim(), code);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Code invalide ou expiré.';
+      setErreur(message);
+      showToast('error', 'Échec de connexion', message);
+    } finally {
+      setConnexion(false);
+    }
+  }
+
+  const occupe = envoi || connexion;
+  const minutes = Math.floor(attente / 60);
+  const secondes = String(attente % 60).padStart(2, '0');
 
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      className="flex-1 bg-background"
+      className="flex-1 bg-[#F4F7F9]"
     >
+      <CoinsQr />
       <ScrollView
-        contentContainerClassName="flex-1 justify-center px-6"
+        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingTop: Math.max(insets.top, 24) + 32, paddingBottom: insets.bottom + 32 }}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Logo de l'application : il porte déjà le nom « UAC Présences ». */}
-        <View className="mb-10 items-center">
-          <Image
-            source={require('../assets/icon.png')}
-            accessibilityLabel="UAC Présences"
-            style={{ width: 128, height: 128, borderRadius: 28 }}
-          />
-          <Text className="mt-3 text-base text-on-surface-variant">
-            Validation de présence étudiante
-          </Text>
-        </View>
-
-        {/* Formulaire : le matricule désigne l'étudiant, le code le prouve.
-            L'email et l'identifiant unique n'ajoutaient rien à la sécurité
-            (ils circulent en clair) et allongeaient la saisie. */}
-        <View className="gap-y-4">
-          <Input
-            label="Matricule"
-            placeholder="Ex. 24-1043"
-            value={matricule}
-            onChangeText={(t) => {
-              setMatricule(t);
-              if (errors.matricule) setErrors((e) => ({ ...e, matricule: undefined }));
+        {etape === 1 ? (
+          <Logo />
+        ) : (
+          <Pressable
+            onPress={() => {
+              setEtape(1);
+              setErreur(null);
             }}
-            error={errors.matricule}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            leftIcon={<IdCard size={20} color="#757680" />}
-          />
+            accessibilityRole="button"
+            className="h-10 flex-row items-center self-start rounded-full bg-white pl-2 pr-4"
+            style={{ elevation: 2 }}
+          >
+            <ChevronLeft size={18} color="#003366" />
+            <Text className="ml-1 text-sm font-semibold text-[#003366]">Modifier le matricule</Text>
+          </Pressable>
+        )}
 
-          {/* Masqué et numérique : c'est un secret à 6 chiffres, pas un
-              identifiant. Le clavier alphabétique par défaut obligeait à
-              basculer de page à chaque connexion. */}
-          <Input
-            label="Code d'accès"
-            placeholder="••••••"
-            value={code}
-            onChangeText={(t) => {
-              // Les chiffres seuls : un espace ou un tiret collé au collage
-              // faisait échouer la connexion sans que rien ne soit visible.
-              const chiffres = t.replace(/\D/g, '').slice(0, LONGUEUR_CODE);
-              setCode(chiffres);
-              if (errors.code) setErrors((e) => ({ ...e, code: undefined }));
-            }}
-            error={errors.code}
-            hint={`Code à ${LONGUEUR_CODE} chiffres reçu par e-mail`}
-            keyboardType="number-pad"
-            secureTextEntry
-            maxLength={LONGUEUR_CODE}
-            autoComplete="one-time-code"
-            textContentType="oneTimeCode"
-            leftIcon={<Lock size={20} color="#757680" />}
-          />
+        <Text className="mt-16 text-[13px] font-semibold tracking-wide text-[#006D43]">
+          {etape === 1 ? 'ÉTAPE 1 SUR 2' : 'ÉTAPE 2 SUR 2'}
+        </Text>
+        <Text className="mt-1.5 font-headline text-[30px] font-bold leading-9 text-[#011549]">
+          {etape === 1 ? 'Connexion' : 'Vérifiez vos e-mails'}
+        </Text>
 
-          {codeAbsent && (
-            <View className="rounded-lg border border-error bg-error-container px-3 py-2.5">
-              <Text className="text-sm text-on-error-container">
-                Aucun code d&apos;accès n&apos;a encore été envoyé pour ce compte.
-                Demandez-le à votre administration : il vous parviendra par
-                e-mail avec vos identifiants.
+        {etape === 1 ? (
+          <>
+            <Text className="mt-2.5 text-[15px] leading-[22px] text-[#475569]">
+              Saisissez votre matricule. Nous enverrons un code de connexion à l&apos;adresse
+              e-mail liée à votre compte.
+            </Text>
+
+            <Text className="mb-2 mt-8 text-sm font-semibold text-[#1E293B]">Matricule</Text>
+            <TextInput
+              value={matricule}
+              onChangeText={(t) => {
+                setMatricule(t);
+                if (erreur) setErreur(null);
+              }}
+              placeholder="Ex. 24-1043"
+              placeholderTextColor="#94A3B8"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              returnKeyType="send"
+              onSubmitEditing={recevoirCode}
+              accessibilityLabel="Matricule"
+              className={`h-14 rounded-2xl border-2 bg-white px-[18px] font-mono text-[17px] text-[#1E293B] ${
+                erreur ? 'border-[#E8112D]' : matricule ? 'border-[#003366]' : 'border-[#CBD5E1]'
+              }`}
+            />
+            {erreur && <Text className="mt-1.5 text-[13px] text-[#B00020]">{erreur}</Text>}
+
+            <View className="mt-5 flex-row items-start gap-x-3 rounded-2xl bg-[#E3ECF7] px-4 py-3.5">
+              <Mail size={20} color="#003366" />
+              <Text className="flex-1 text-sm leading-5 text-[#1A3355]">
+                Un nouveau code est envoyé à chaque connexion. Il n&apos;y a pas de code fixe à
+                retenir.
               </Text>
             </View>
+          </>
+        ) : (
+          <>
+            <Text className="mt-2.5 text-[15px] leading-[22px] text-[#475569]">
+              Code envoyé à l&apos;adresse e-mail liée au matricule{' '}
+              <Text className="font-mono text-[#1E293B]">{matricule.trim()}</Text>.
+            </Text>
+
+            <Text className="mb-2.5 mt-8 text-sm font-semibold text-[#1E293B]">
+              Code de connexion
+            </Text>
+            <Pressable
+              onPress={() => champCode.current?.focus()}
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              className="flex-row gap-x-2"
+            >
+              {Array.from({ length: LONGUEUR_CODE }).map((_, i) => {
+                const rempli = i < code.length;
+                const actif = i === code.length;
+                const bordure = erreur
+                  ? 'border-[#E8112D]'
+                  : rempli
+                    ? 'border-[#003366]'
+                    : actif
+                      ? 'border-[#008751]'
+                      : 'border-[#CBD5E1]';
+                return (
+                  <View
+                    key={i}
+                    className={`h-[58px] flex-1 items-center justify-center rounded-[14px] border-2 bg-white ${bordure}`}
+                  >
+                    <Text className="font-mono text-[22px] text-[#011549]">{code[i] ?? ''}</Text>
+                  </View>
+                );
+              })}
+            </Pressable>
+            {/* Champ réel, invisible : il garde le collage et le remplissage
+                automatique du code reçu par e-mail. */}
+            <TextInput
+              ref={champCode}
+              value={code}
+              onChangeText={(t) => {
+                setCode(t.replace(/\D/g, '').slice(0, LONGUEUR_CODE));
+                if (erreur) setErreur(null);
+              }}
+              keyboardType="number-pad"
+              maxLength={LONGUEUR_CODE}
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+              accessibilityLabel="Code de connexion"
+              testID="champ-code"
+              caretHidden
+              style={{ position: 'absolute', opacity: 0, height: 1, width: 1 }}
+            />
+            <Text className="mt-2.5 text-[13px] text-[#475569]">
+              Valable {dureeMinutes} minute{dureeMinutes > 1 ? 's' : ''}, utilisable une seule fois.
+            </Text>
+            {erreur && <Text className="mt-1.5 text-[13px] text-[#B00020]">{erreur}</Text>}
+
+            <View className="mt-6 flex-row flex-wrap items-center">
+              <Text className="text-sm text-[#475569]">Rien reçu ? Regardez dans les spams, puis </Text>
+              {attente <= 0 ? (
+                <Pressable onPress={recevoirCode} disabled={envoi} accessibilityRole="button" hitSlop={8}>
+                  <Text className="text-sm font-semibold text-[#003366] underline">renvoyer le code</Text>
+                </Pressable>
+              ) : (
+                <Text className="text-sm font-semibold text-[#64748B]">
+                  renvoyer le code dans{' '}
+                  <Text className="font-mono">
+                    {minutes}:{secondes}
+                  </Text>
+                </Text>
+              )}
+            </View>
+          </>
+        )}
+
+        <View className="flex-1" />
+
+        <Pressable
+          onPress={etape === 1 ? recevoirCode : seConnecter}
+          disabled={occupe}
+          accessibilityRole="button"
+          accessibilityLabel={etape === 1 ? 'Recevoir mon code' : 'Se connecter'}
+          className={`mt-8 h-[58px] flex-row items-center justify-center gap-x-2.5 rounded-full bg-[#003366] active:bg-[#1A4B82] ${
+            occupe ? 'opacity-70' : ''
+          }`}
+        >
+          {occupe ? (
+            <ActivityIndicator color="#ffffff" />
+          ) : (
+            <>
+              <Text className="text-[17px] font-semibold text-white">
+                {etape === 1 ? 'Recevoir mon code' : 'Se connecter'}
+              </Text>
+              {etape === 1 && <ArrowRight size={20} color="#ffffff" />}
+            </>
           )}
-
-          <Button
-            variant="primary"
-            size="lg"
-            loading={loading}
-            onPress={handleLogin}
-            className="mt-2"
-          >
-            Se connecter
-          </Button>
-        </View>
-
-        <Text className="mt-8 text-center text-xs text-on-surface-variant">
-          Université d&apos;Abomey-Calavi{'\n'}
-          Service de validation de présence
-        </Text>
+        </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );

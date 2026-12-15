@@ -1,66 +1,36 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useColorScheme } from 'nativewind';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { ArrowRight, BadgeCheck, BookOpen, CircleCheck, User } from 'lucide-react-native';
+import { Check, QrCode } from 'lucide-react-native';
 
 /**
- * Confirmation d'un scan réussi, reprise de la page web de validation
- * (frontend/src/pages/attendance/PresenceValidationPage.jsx) pour que
- * l'étudiant voie le même écran quel que soit le support.
+ * Confirmation d'un scan réussi (design B).
  *
- * Les couleurs sont celles des jetons du thème (global.css et index.css du
- * web) : le dégradé et les opacités ne s'expriment pas avec les classes
- * NativeWind, dont les couleurs sont des variables CSS sans canal alpha.
+ * N'affiche que ce que renvoie POST /presence/scan : cours, horaires,
+ * étudiant, matricule et heure d'enregistrement horodatée par le serveur.
  */
-const PALETTES = {
-  light: {
-    debut: '#F4F7F9',
-    fin: '#E8F5E9',
-    succes: '#008751',
-    carte: 'rgba(255, 255, 255, 0.8)',
-    bordure: 'rgba(0, 135, 81, 0.2)',
-    pastille: 'rgba(0, 135, 81, 0.1)',
-    encart: 'rgba(0, 135, 81, 0.05)',
-    badge: '#ffffff',
-    texte: '#1E293B',
-    texteSecondaire: '#475569',
-    bouton: '#003366',
-    texteBouton: '#ffffff',
-  },
-  dark: {
-    debut: '#1e293b',
-    fin: '#064e3b',
-    succes: '#10b981',
-    carte: 'rgba(2, 6, 23, 0.8)',
-    bordure: 'rgba(16, 185, 129, 0.2)',
-    pastille: 'rgba(16, 185, 129, 0.1)',
-    encart: 'rgba(16, 185, 129, 0.05)',
-    badge: '#020617',
-    texte: '#f1f5f9',
-    texteSecondaire: '#94a3b8',
-    bouton: '#93c5fd',
-    texteBouton: '#001e40',
-  },
-} as const;
-
-/** Apparition en rebond, comme l'animation « bounce-in » du web. */
-function useRebond(delai: number) {
-  const echelle = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.sequence([
-      Animated.delay(delai),
-      Animated.spring(echelle, { toValue: 1, friction: 4, tension: 80, useNativeDriver: true }),
-    ]).start();
-  }, [echelle, delai]);
-
-  return echelle;
-}
 
 function texteParam(valeur: string | string[] | undefined): string {
   return (Array.isArray(valeur) ? valeur[0] : valeur) ?? '';
+}
+
+/** Apparition en rebond de la coche. */
+function useRebond() {
+  const echelle = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.spring(echelle, { toValue: 1, friction: 4, tension: 80, useNativeDriver: true }).start();
+  }, [echelle]);
+  return echelle;
+}
+
+function Champ({ libelle, valeur, mono }: { libelle: string; valeur: string; mono?: boolean }) {
+  return (
+    <View className="w-1/2 pb-3.5 pr-3">
+      <Text className="text-xs text-[#64748B]">{libelle}</Text>
+      <Text className={`mt-0.5 text-sm text-[#1E293B] ${mono ? 'font-mono' : 'font-semibold'}`}>{valeur}</Text>
+    </View>
+  );
 }
 
 export default function PresenceValideeScreen() {
@@ -69,203 +39,87 @@ export default function PresenceValideeScreen() {
     heure_debut?: string;
     heure_fin?: string;
     etudiant?: string;
+    matricule?: string;
+    heure?: string;
   }>();
-  const { colorScheme } = useColorScheme();
-  const c = PALETTES[colorScheme === 'dark' ? 'dark' : 'light'];
-
-  const badge = useRebond(0);
-  const coche = useRebond(200);
+  const insets = useSafeAreaInsets();
+  const echelle = useRebond();
 
   const cours = texteParam(params.cours) || 'Cours';
   const debut = texteParam(params.heure_debut);
   const fin = texteParam(params.heure_fin);
   const etudiant = texteParam(params.etudiant);
-  const horaire = debut && fin ? `${debut} - ${fin}` : '';
+  const matricule = texteParam(params.matricule);
+  const heure = texteParam(params.heure).slice(0, 5);
 
-  // Retour au scanner, d'où vient l'étudiant : un nouvel écran empilerait
-  // une caméra de plus à chaque présence validée.
   function validerUneAutre() {
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace('/(tabs)');
-    }
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)');
   }
 
   return (
-    <View style={styles.racine}>
-      <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none">
-        <Defs>
-          <LinearGradient id="fond" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={c.debut} />
-            <Stop offset="1" stopColor={c.fin} />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100%" height="100%" fill="url(#fond)" />
-      </Svg>
+    <View className="flex-1 bg-[#F4F7F9]" style={{ paddingTop: insets.top + 56 }}>
+      <View
+        pointerEvents="none"
+        className="absolute rounded-full bg-[#E6F6EF]"
+        style={{ top: -140, left: -60, width: 510, height: 360 }}
+      />
 
-      <View style={styles.contenu}>
-        <View style={styles.zoneBadge}>
-          <Animated.View
-            style={[
-              styles.badge,
-              { backgroundColor: c.badge, shadowColor: c.succes, transform: [{ scale: badge }] },
-            ]}
-          >
-            <BadgeCheck size={56} color={c.badge} fill={c.succes} strokeWidth={1.5} />
-          </Animated.View>
-          <Animated.View
-            style={[styles.coche, { backgroundColor: c.succes, transform: [{ scale: coche }] }]}
-          >
-            <CircleCheck size={18} color="#ffffff" />
-          </Animated.View>
-        </View>
-
-        <Text style={[styles.titre, { color: c.texte }]}>Présence validée !</Text>
-        <Text style={[styles.sousTitre, { color: c.texteSecondaire }]}>
-          Votre présence a été enregistrée avec succès.
+      <View className="items-center px-5">
+        <Animated.View
+          className="h-24 w-24 items-center justify-center rounded-full bg-[#008751]"
+          style={{ transform: [{ scale: echelle }], borderWidth: 12, borderColor: 'rgba(0,135,81,0.15)' }}
+        >
+          <Check size={44} color="#ffffff" strokeWidth={2.6} />
+        </Animated.View>
+        <Text className="mt-7 text-center font-headline text-[30px] font-bold text-[#011549]">
+          Présence validée !
+        </Text>
+        <Text className="mt-2 text-center text-[15px] text-[#475569]">
+          Votre présence a bien été enregistrée.
         </Text>
 
-        <View style={[styles.carte, { backgroundColor: c.carte, borderColor: c.bordure }]}>
-          <View style={styles.ligneCours}>
-            <View style={[styles.pastille, { backgroundColor: c.pastille }]}>
-              <BookOpen size={20} color={c.succes} />
-            </View>
-            <View style={styles.flexible}>
-              <Text style={[styles.cours, { color: c.texte }]} numberOfLines={1}>
-                {cours}
+        <View className="mt-7 w-full rounded-3xl bg-white" style={{ elevation: 3 }}>
+          <View className="px-5 pb-[18px] pt-5">
+            <Text className="text-xs font-semibold tracking-wide text-[#006D43]">COURS</Text>
+            <Text className="mt-1 font-headline text-xl font-bold text-[#011549]" numberOfLines={2}>
+              {cours}
+            </Text>
+            {debut && fin ? (
+              <Text className="mt-1.5 text-sm text-[#475569]">
+                {debut} – {fin}
               </Text>
-              {horaire ? (
-                <Text style={[styles.detail, { color: c.texteSecondaire }]}>{horaire}</Text>
-              ) : null}
-            </View>
+            ) : null}
           </View>
-
-          {etudiant ? (
-            <View style={[styles.encart, { backgroundColor: c.encart }]}>
-              <User size={16} color={c.succes} />
-              <View>
-                <Text style={[styles.detail, { color: c.texteSecondaire }]}>Étudiant</Text>
-                <Text style={[styles.etudiant, { color: c.texte }]}>{etudiant}</Text>
-              </View>
-            </View>
-          ) : null}
+          <View className="mx-5 border-t-2 border-dashed border-[#CBD5E1]" />
+          <View className="flex-row flex-wrap px-5 pt-4">
+            {etudiant ? <Champ libelle="Étudiant" valeur={etudiant} /> : null}
+            {matricule ? <Champ libelle="Matricule" valeur={matricule} mono /> : null}
+            {heure ? <Champ libelle="Enregistrée à" valeur={heure} /> : null}
+          </View>
         </View>
+      </View>
 
+      <View className="absolute left-5 right-5 items-center gap-y-3.5" style={{ bottom: insets.bottom + 28 }}>
         <Pressable
           onPress={validerUneAutre}
           accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.bouton,
-            { backgroundColor: c.bouton, shadowColor: c.bouton, opacity: pressed ? 0.9 : 1 },
-          ]}
+          className="h-14 w-full flex-row items-center justify-center gap-x-2 rounded-full bg-[#003366] active:bg-[#1A4B82]"
         >
-          <ArrowRight size={16} color={c.texteBouton} />
-          <Text style={[styles.texteBouton, { color: c.texteBouton }]}>
-            Valider une autre présence
-          </Text>
+          <QrCode size={20} color="#ffffff" />
+          <Text className="text-base font-semibold text-white">Valider une autre présence</Text>
         </Pressable>
+        <Pressable
+          onPress={() => router.replace('/(tabs)/history')}
+          accessibilityRole="link"
+          hitSlop={8}
+        >
+          <Text className="text-[15px] font-semibold text-[#003366]">Voir mon historique</Text>
+        </Pressable>
+        <Text className="mt-1.5 font-mono text-[10px] tracking-widest text-[#64748B]">
+          SYSTÈME DE GESTION DE PRÉSENCE, UAC
+        </Text>
       </View>
-
-      <Text style={[styles.pied, { color: c.texteSecondaire }]}>
-        SYSTÈME DE GESTION DE PRÉSENCE, UAC
-      </Text>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  racine: { flex: 1 },
-  contenu: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 48,
-  },
-  zoneBadge: { marginBottom: 32 },
-  badge: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 8,
-  },
-  coche: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  titre: {
-    fontFamily: 'Sora',
-    fontSize: 30,
-    fontWeight: '700',
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  sousTitre: {
-    fontFamily: 'Inter',
-    fontSize: 16,
-    textAlign: 'center',
-    maxWidth: 320,
-    marginBottom: 32,
-  },
-  carte: {
-    width: '100%',
-    maxWidth: 384,
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 20,
-    marginBottom: 24,
-  },
-  ligneCours: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
-  pastille: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  flexible: { flex: 1, minWidth: 0 },
-  cours: { fontFamily: 'Inter', fontSize: 14, fontWeight: '700' },
-  detail: { fontFamily: 'Inter', fontSize: 12 },
-  encart: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderRadius: 12,
-    padding: 12,
-  },
-  etudiant: { fontFamily: 'Inter', fontSize: 14, fontWeight: '600' },
-  bouton: {
-    width: '100%',
-    maxWidth: 384,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderRadius: 12,
-    paddingVertical: 14,
-    shadowOpacity: 0.2,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
-  },
-  texteBouton: { fontFamily: 'Inter', fontSize: 16, fontWeight: '600' },
-  pied: {
-    paddingVertical: 24,
-    textAlign: 'center',
-    fontFamily: 'JetBrains Mono',
-    fontSize: 10,
-    letterSpacing: 2,
-  },
-});

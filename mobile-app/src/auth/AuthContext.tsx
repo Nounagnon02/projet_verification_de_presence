@@ -87,7 +87,12 @@ export interface AuthContextType {
   isLoading: boolean;
   /** true si l'utilisateur est authentifié */
   isAuthenticated: boolean;
-  /** Connecte l'étudiant avec son matricule et son code d'accès à 6 chiffres */
+  /**
+   * Demande l'envoi d'un code de connexion à usage unique à l'e-mail lié au
+   * matricule. Renvoie sa durée de validité en minutes.
+   */
+  demanderCode: (matricule: string) => Promise<{ dureeMinutes: number }>;
+  /** Connecte l'étudiant avec son matricule et le code à 6 chiffres reçu */
   login: (matricule: string, code: string) => Promise<void>;
   /** Déconnecte et nettoie le stockage local */
   logout: () => Promise<void>;
@@ -168,6 +173,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'LOGIN', token, user });
   }, []);
 
+  const demanderCode = useCallback(async (matricule: string) => {
+    let data;
+    try {
+      ({ data } = await apiClient.post('/auth/student/request-code', { matricule }));
+    } catch (err: unknown) {
+      throw traduireEchecConnexion(err);
+    }
+    if (!data?.success) {
+      throw new ErreurConnexion(data?.message || "Le code n'a pas pu être envoyé.", data?.code);
+    }
+    return { dureeMinutes: Number(data.duree_minutes) || 2 };
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await apiClient.post('/logout');
@@ -201,12 +219,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       token: state.token,
       isLoading: state.isLoading,
       isAuthenticated: !!state.token && !!state.user,
+      demanderCode,
       login,
       logout,
       sessionExpiree,
       refreshUser,
     }),
-    [state, login, logout, sessionExpiree, refreshUser],
+    [state, demanderCode, login, logout, sessionExpiree, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

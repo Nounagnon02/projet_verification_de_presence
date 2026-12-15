@@ -102,6 +102,13 @@ export interface EventInfo {
     nom: string;
     code?: string;
   };
+  /** Élément constitutif chargé avec l'événement (GET /presence/my-history). */
+  ec?: {
+    id: number | string;
+    code?: string;
+    intitule: string;
+  };
+  salle?: string;
   enseignant?: {
     id: number | string;
     nom: string;
