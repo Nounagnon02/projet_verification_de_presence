@@ -6,6 +6,7 @@ import { useFocusEffect } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { QrCode as QrCodeIcon, RefreshCw, CheckCircle2, Share2 } from 'lucide-react-native';
 import apiClient from '../../src/api/client';
+import { useAuth } from '../../src/auth/AuthContext';
 import { useScan } from '../../src/hooks/useScan';
 import { showToast } from '../../src/utils/toast-config';
 import { ESPACE_BARRE } from '../../src/components/navigation/BarreOnglets';
@@ -79,6 +80,7 @@ function formaterDuree(total: number): string {
 
 export default function QrCodeTab() {
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const [creneau, setCreneau] = useState<CreneauQr | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -197,9 +199,11 @@ export default function QrCodeTab() {
     >
       <View className="flex-row items-center justify-between">
         <Text className="font-headline text-[26px] font-bold text-[#011549]">QR du cours</Text>
-        <View className="rounded-full bg-[#FCD116] px-3 py-1.5">
-          <Text className="text-[13px] font-semibold text-[#4A3C00]">Espace responsable</Text>
-        </View>
+        {user?.est_responsable && (
+          <View className="rounded-full bg-[#FCD116] px-3 py-1.5">
+            <Text className="text-[13px] font-semibold text-[#4A3C00]">Espace responsable</Text>
+          </View>
+        )}
       </View>
 
       {chargement ? (

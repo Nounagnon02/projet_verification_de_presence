@@ -53,7 +53,7 @@ const serveur = (login: () => Promise<unknown>) => {
 
 /** Étape 1 : matricule puis « Recevoir mon code ». */
 const demanderLeCode = async () => {
-  await fireEvent.changeText(screen.getByPlaceholderText('Ex. 24-1043'), ` ${MATRICULE} `);
+  await fireEvent.changeText(screen.getByPlaceholderText('Ex. 12345678'), ` ${MATRICULE} `);
   await fireEvent.press(screen.getByText('Recevoir mon code'));
   await screen.findByText('Vérifiez vos e-mails');
 };
@@ -107,7 +107,7 @@ describe('Écran de connexion : étape 1, demande du code', () => {
       erreurHttp(429, { success: false, message: 'Un code vient déjà d\'être envoyé.' }),
     );
     await monter();
-    await fireEvent.changeText(screen.getByPlaceholderText('Ex. 24-1043'), MATRICULE);
+    await fireEvent.changeText(screen.getByPlaceholderText('Ex. 12345678'), MATRICULE);
     await fireEvent.press(screen.getByText('Recevoir mon code'));
 
     await waitFor(() =>
@@ -180,8 +180,9 @@ describe('Écran de connexion : étape 2, code reçu par e-mail', () => {
     await saisirCode('000000');
     await soumettre();
 
-    await waitFor(() => expect(toastMock).toHaveBeenCalledWith('error', 'Échec de connexion', REFUS));
+    // Le message n'est affiché qu'une fois, sous les cases : pas de bandeau en double.
     expect(await screen.findByText(REFUS)).toBeTruthy();
+    expect(toastMock).not.toHaveBeenCalled();
     expect(router.replace).not.toHaveBeenCalled();
   });
 });

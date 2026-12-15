@@ -4,6 +4,7 @@ import {
   Text,
   TextInput,
   Pressable,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -42,6 +43,24 @@ export default function LoginScreen() {
   const champCode = useRef<TextInput>(null);
   // Le bouton du bas ne doit pas passer sous la barre de navigation Android.
   const insets = useSafeAreaInsets();
+
+  // Hauteur du clavier : en plein écran (Android récent), la vue n'est pas
+  // réduite, et le bouton du bas resterait caché derrière le clavier.
+  const [clavier, setClavier] = useState(0);
+  useEffect(() => {
+    const ouvre = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      (e) => setClavier(e.endCoordinates.height),
+    );
+    const ferme = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setClavier(0),
+    );
+    return () => {
+      ouvre.remove();
+      ferme.remove();
+    };
+  }, []);
 
   // Compte à rebours avant de pouvoir redemander un code.
   useEffect(() => {
@@ -94,7 +113,6 @@ export default function LoginScreen() {
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Code invalide ou expiré.';
       setErreur(message);
-      showToast('error', 'Échec de connexion', message);
     } finally {
       setConnexion(false);
     }
@@ -106,12 +124,12 @@ export default function LoginScreen() {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       className="flex-1 bg-[#F4F7F9]"
     >
       <CoinsQr />
       <ScrollView
-        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingTop: Math.max(insets.top, 24) + 32, paddingBottom: insets.bottom + 32 }}
+        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingTop: Math.max(insets.top, 24) + 32, paddingBottom: 16 }}
         keyboardShouldPersistTaps="handled"
       >
         {etape === 1 ? (
@@ -152,7 +170,7 @@ export default function LoginScreen() {
                 setMatricule(t);
                 if (erreur) setErreur(null);
               }}
-              placeholder="Ex. 24-1043"
+              placeholder="Ex. 12345678"
               placeholderTextColor="#94A3B8"
               autoCapitalize="characters"
               autoCorrect={false}
@@ -168,8 +186,7 @@ export default function LoginScreen() {
             <View className="mt-5 flex-row items-start gap-x-3 rounded-2xl bg-[#E3ECF7] px-4 py-3.5">
               <Mail size={20} color="#003366" />
               <Text className="flex-1 text-sm leading-5 text-[#1A3355]">
-                Un nouveau code est envoyé à chaque connexion. Il n&apos;y a pas de code fixe à
-                retenir.
+                Un nouveau code est envoyé à chaque connexion.
               </Text>
             </View>
           </>
@@ -222,6 +239,8 @@ export default function LoginScreen() {
               maxLength={LONGUEUR_CODE}
               autoComplete="one-time-code"
               textContentType="oneTimeCode"
+              returnKeyType="done"
+              onSubmitEditing={seConnecter}
               accessibilityLabel="Code de connexion"
               testID="champ-code"
               caretHidden
@@ -250,29 +269,29 @@ export default function LoginScreen() {
           </>
         )}
 
-        <View className="flex-1" />
-
-        <Pressable
-          onPress={etape === 1 ? recevoirCode : seConnecter}
-          disabled={occupe}
-          accessibilityRole="button"
-          accessibilityLabel={etape === 1 ? 'Recevoir mon code' : 'Se connecter'}
-          className={`mt-8 h-[58px] flex-row items-center justify-center gap-x-2.5 rounded-full bg-[#003366] active:bg-[#1A4B82] ${
-            occupe ? 'opacity-70' : ''
-          }`}
-        >
-          {occupe ? (
-            <ActivityIndicator color="#ffffff" />
-          ) : (
-            <>
-              <Text className="text-[17px] font-semibold text-white">
-                {etape === 1 ? 'Recevoir mon code' : 'Se connecter'}
-              </Text>
-              {etape === 1 && <ArrowRight size={20} color="#ffffff" />}
-            </>
-          )}
-        </Pressable>
       </ScrollView>
+      <View style={{ paddingHorizontal: 24, paddingTop: 12, paddingBottom: (Platform.OS === 'android' && clavier > 0 ? clavier + insets.bottom : insets.bottom) + 16 }}>
+      <Pressable
+        onPress={etape === 1 ? recevoirCode : seConnecter}
+        disabled={occupe}
+        accessibilityRole="button"
+        accessibilityLabel={etape === 1 ? 'Recevoir mon code' : 'Se connecter'}
+        className={`h-[58px] flex-row items-center justify-center gap-x-2.5 rounded-full bg-[#003366] active:bg-[#1A4B82] ${
+          occupe ? 'opacity-70' : ''
+        }`}
+      >
+        {occupe ? (
+          <ActivityIndicator color="#ffffff" />
+        ) : (
+          <>
+            <Text className="text-[17px] font-semibold text-white">
+              {etape === 1 ? 'Recevoir mon code' : 'Se connecter'}
+            </Text>
+            {etape === 1 && <ArrowRight size={20} color="#ffffff" />}
+          </>
+        )}
+      </Pressable>
+      </View>
     </KeyboardAvoidingView>
   );
 }
