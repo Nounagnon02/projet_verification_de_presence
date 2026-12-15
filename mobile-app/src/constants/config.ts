@@ -26,6 +26,14 @@ function lireUrlDeAppJson(cle: string): string | undefined {
 }
 
 function getApiBaseUrl(): string {
+  // Surcharge locale : EXPO_PUBLIC_API_URL (fichier .env.local, non versionné)
+  // fait pointer l'application vers un backend de la machine de développement,
+  // quel que soit l'appareil (téléphone physique compris) et sans toucher à
+  // app.json. Utile pour tester avec MAIL_MAILER=log, quand l'envoi d'e-mails
+  // n'est pas disponible sur le backend hébergé.
+  const surcharge = process.env.EXPO_PUBLIC_API_URL?.trim();
+  if (surcharge) return surcharge.replace(/\/+$/, '');
+
   // Émulateur Android uniquement : 10.0.2.2 pointe vers le localhost de la
   // machine hôte, que « localhost » ne peut pas atteindre depuis l'émulateur.
   if (__DEV__ && Platform.OS === 'android') {
