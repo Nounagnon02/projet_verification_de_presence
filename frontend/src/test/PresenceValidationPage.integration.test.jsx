@@ -5,7 +5,14 @@ import { MemoryRouter } from 'react-router-dom';
 import { http } from 'msw';
 
 import { server } from './msw/server';
-import { handlersParDefaut, coursParJeton, JETON_ETUDIANT_TEST, succes, echec } from './msw/handlers';
+import {
+  handlersParDefaut,
+  coursParJeton,
+  demandeCodeEtudiant,
+  JETON_ETUDIANT_TEST,
+  succes,
+  echec,
+} from './msw/handlers';
 import { installerMouchard } from './msw/mouchard';
 import { CLE_JETON_ETUDIANT } from '../api/etudiant';
 import PresenceValidationPage from '../pages/attendance/PresenceValidationPage';
@@ -49,9 +56,17 @@ const monter = () =>
     </MemoryRouter>,
   );
 
-const seConnecter = async ({ matricule = MATRICULE, code = CODE } = {}) => {
+// Connexion en deux temps : le matricule (étape 1) donne lieu à l'envoi d'un
+// code par e-mail, que l'on saisit à l'étape 2.
+const demanderLeCode = async (matricule = MATRICULE) => {
   await userEvent.type(await screen.findByLabelText(/^matricule$/i), ` ${matricule} `);
-  await userEvent.type(screen.getByLabelText(/code reçu par e-mail/i), code);
+  await userEvent.click(screen.getByRole('button', { name: /recevoir mon code/i }));
+  return screen.findByLabelText(/code de connexion/i);
+};
+
+const seConnecter = async ({ matricule = MATRICULE, code = CODE } = {}) => {
+  const champCode = await demanderLeCode(matricule);
+  await userEvent.type(champCode, code);
   await userEvent.click(screen.getByRole('button', { name: /se connecter/i }));
 };
 
@@ -98,33 +113,58 @@ describe('PresenceValidationPage : connexion étudiante', () => {
     mouchard = installerMouchard();
 
     monter();
-    await userEvent.type(await screen.findByLabelText(/^matricule$/i), MATRICULE);
-    await userEvent.type(screen.getByLabelText(/code reçu par e-mail/i), '123');
+    await userEvent.type(await demanderLeCode(), '123');
     await userEvent.click(screen.getByRole('button', { name: /se connecter/i }));
 
     expect(await screen.findByText(/6 chiffres/i)).toBeInTheDocument();
     expect(mouchard.filtrer('POST', '/auth/student/login')).toHaveLength(0);
   });
 
-  it('« Recevoir mon code » demande un code pour le matricule saisi', async () => {
+  it("étape 1 : le matricule seul demande un code, puis la page passe à l'étape 2", async () => {
     mouchard = installerMouchard();
-    server.use(
-      coursParJeton(),
-      http.post(`${API}/auth/student/request-code`, () => succes(null)),
-    );
+    server.use(coursParJeton(), demandeCodeEtudiant());
 
     monter();
-    await userEvent.type(await screen.findByLabelText(/matricule/i), '24-1043');
+    // À l'étape 1, aucun champ de code n'est proposé.
+    expect(await screen.findByText(/étape 1 sur 2/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/code de connexion/i)).not.toBeInTheDocument();
+
+    await userEvent.type(await screen.findByLabelText(/^matricule$/i), '24-1043');
     await userEvent.click(screen.getByRole('button', { name: /recevoir mon code/i }));
 
-    expect(await screen.findByText(/valable 2 minutes/i)).toBeInTheDocument();
+    expect(await screen.findByText(/étape 2 sur 2/i)).toBeInTheDocument();
+    expect(screen.getByText(/valable 2 minutes/i)).toBeInTheDocument();
     expect(mouchard.filtrer('POST', '/auth/student/request-code')).toHaveLength(1);
+    expect(mouchard.filtrer('POST', '/auth/student/login')).toHaveLength(0);
     expect(screen.getByRole('button', { name: /renvoyer le code dans/i })).toBeDisabled();
+  });
+
+  it("étape 1 : un matricule vide n'appelle pas le serveur", async () => {
+    mouchard = installerMouchard();
+    server.use(coursParJeton(), demandeCodeEtudiant());
+
+    monter();
+    await userEvent.click(await screen.findByRole('button', { name: /recevoir mon code/i }));
+
+    expect(await screen.findByText(/le matricule est requis/i)).toBeInTheDocument();
+    expect(mouchard.filtrer('POST', '/auth/student/request-code')).toHaveLength(0);
+  });
+
+  it("étape 2 : « Modifier le matricule » revient à l'étape 1", async () => {
+    server.use(coursParJeton(), demandeCodeEtudiant());
+
+    monter();
+    await demanderLeCode();
+    await userEvent.click(screen.getByRole('button', { name: /modifier le matricule/i }));
+
+    expect(await screen.findByText(/étape 1 sur 2/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^matricule$/i)).toHaveValue(` ${MATRICULE} `);
   });
 
   it('un 422 affiche le message générique, sans désigner le champ fautif', async () => {
     server.use(
       coursParJeton(),
+      demandeCodeEtudiant(),
       http.post(`${API}/auth/student/login`, () => echec('Identifiants invalides.', 422)),
     );
 

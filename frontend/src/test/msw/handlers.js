@@ -10,8 +10,7 @@ const API = '*/api';
  * Fabriques de reponses conformes a l'enveloppe reelle du backend :
  * { success, message, data } — voir Controller::successResponse().
  */
-export const succes = (data, message = 'OK') =>
-  HttpResponse.json({ success: true, message, data });
+export const succes = (data, message = 'OK') => HttpResponse.json({ success: true, message, data });
 
 export const echec = (message, status, extra = {}) =>
   HttpResponse.json({ success: false, message, ...extra }, { status });
@@ -42,15 +41,28 @@ export const coursParJeton = (surcharges = {}) =>
  * observe par les tests est le corps envoye par le client, pas ce que le
  * jeton contient reellement.
  */
+/** Reponse de POST /auth/student/request-code (etape 1 de la connexion). */
+export const demandeCodeEtudiant = () =>
+  http.post(`${API}/auth/student/request-code`, () =>
+    HttpResponse.json({
+      success: true,
+      message: "Si ce matricule est inscrit, un code a été envoyé à l'adresse e-mail associée.",
+      duree_minutes: 2,
+    }),
+  );
+
 export const JETON_ETUDIANT_TEST = 'jeton-etudiant-de-test';
 
 export const connexionEtudiant = (surcharges = {}) =>
   http.post(`${API}/auth/student/login`, () =>
-    succes({
-      token: JETON_ETUDIANT_TEST,
-      user: { id: 1, email: 'jean.doe@uac.bj', identifiant_unique: 'DOE_JOHN_22A1234_GLT_L3', role: 'etudiant' },
-      ...surcharges,
-    }, 'Connecté avec succès.'),
+    succes(
+      {
+        token: JETON_ETUDIANT_TEST,
+        user: { id: 1, email: 'jean.doe@uac.bj', identifiant_unique: 'DOE_JOHN_22A1234_GLT_L3', role: 'etudiant' },
+        ...surcharges,
+      },
+      'Connecté avec succès.',
+    ),
   );
 
 /**
@@ -58,6 +70,7 @@ export const connexionEtudiant = (surcharges = {}) =>
  */
 export const handlersParDefaut = [
   coursParJeton(),
+  demandeCodeEtudiant(),
   connexionEtudiant(),
   http.get(`${API}/user`, () =>
     HttpResponse.json({

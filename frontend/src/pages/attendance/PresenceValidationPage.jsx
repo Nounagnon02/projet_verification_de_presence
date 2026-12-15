@@ -6,7 +6,8 @@ import {
   FiSmartphone,
   FiUser,
   FiArrowRight,
-  FiLock,
+  FiMail,
+  FiChevronLeft,
   FiLogOut,
   FiClock,
   FiMapPin,
@@ -54,8 +55,10 @@ const PresenceValidationPage = () => {
   const [loginLoading, setLoginLoading] = useState(false);
   // Code à usage unique demandé à chaque connexion : il part par e-mail,
   // vaut 2 minutes, et une nouvelle demande attend 45 s (limite serveur).
-  const [codeEnvoye, setCodeEnvoye] = useState(null);
+  const [etapeLogin, setEtapeLogin] = useState(1);
+  const [dureeCode, setDureeCode] = useState(2);
   const [envoiCode, setEnvoiCode] = useState(false);
+  const champCode = useRef(null);
   const [attenteCode, setAttenteCode] = useState(0);
 
   useEffect(() => {
@@ -73,11 +76,11 @@ const PresenceValidationPage = () => {
     setEnvoiCode(true);
     try {
       const { data } = await apiEtudiant.post('/auth/student/request-code', { matricule: matricule.trim() });
-      const duree = data?.duree_minutes ?? 2;
-      setCodeEnvoye(
-        `Code envoyé à l'adresse e-mail liée à ce matricule. Valable ${duree} minute${duree > 1 ? 's' : ''}, utilisable une seule fois.`,
-      );
+      setDureeCode(data?.duree_minutes ?? 2);
+      setCode('');
       setAttenteCode(45);
+      setEtapeLogin(2);
+      setTimeout(() => champCode.current?.focus(), 150);
     } catch (err) {
       setLoginErrors({ general: err.response?.data?.message || "Le code n'a pas pu être envoyé." });
     } finally {
@@ -176,11 +179,10 @@ const PresenceValidationPage = () => {
   const handleLogin = async (e) => {
     e.preventDefault();
     const erreurs = {};
-    if (!matricule.trim()) erreurs.matricule = 'Le matricule est requis.';
     // Contrôle local : le serveur répond avec un message volontairement
     // générique, qui ne dirait pas à l'étudiant que son code est incomplet.
     if (code.trim().length !== LONGUEUR_CODE) {
-      erreurs.code = `Le code d'accès comporte ${LONGUEUR_CODE} chiffres.`;
+      erreurs.code = `Le code comporte ${LONGUEUR_CODE} chiffres.`;
     }
     if (Object.keys(erreurs).length > 0) {
       setLoginErrors(erreurs);
@@ -217,6 +219,19 @@ const PresenceValidationPage = () => {
     setConnecte(false);
     setMatricule('');
     setCode('');
+    setEtapeLogin(1);
+    setLoginErrors({});
+  };
+
+  const modifierMatricule = () => {
+    setEtapeLogin(1);
+    setCode('');
+    setLoginErrors({});
+  };
+
+  const etapeUn = (e) => {
+    e.preventDefault();
+    demanderCode();
   };
 
   const handleSubmit = async (e) => {
@@ -465,20 +480,23 @@ const PresenceValidationPage = () => {
             </div>
           )}
 
-          {/* ─── Étape A : connexion (matricule + code) ─────── */}
-          {!connecte && (
-            <form onSubmit={handleLogin} className="space-y-5">
+          {/* ─── Étape A : connexion en deux temps, comme l'application mobile ───
+              1. le matricule, pour recevoir un code par e-mail ;
+              2. le code à 6 chiffres reçu, valable quelques minutes. ─────── */}
+          {!connecte && etapeLogin === 1 && (
+            <form onSubmit={etapeUn} className="space-y-5">
+              <div>
+                <p className="text-xs font-semibold tracking-wider text-secondary uppercase">Étape 1 sur 2</p>
+                <h2 className="font-headline text-2xl font-bold text-on-surface mt-1">Connexion</h2>
+                <p className="text-sm text-on-surface-variant mt-1.5">
+                  Saisissez votre matricule. Nous enverrons un code de connexion à l'adresse e-mail liée à votre compte.
+                </p>
+              </div>
+
               {loginErrors.general && (
                 <div className="bg-error/10 rounded-xl p-3.5 flex items-start gap-2.5 border border-error/10 animate-[shake_0.4s_ease-out]">
                   <FiAlertTriangle className="text-statut-erreur shrink-0 mt-0.5" size={16} />
                   <p className="text-sm text-statut-erreur font-medium">{loginErrors.general}</p>
-                </div>
-              )}
-
-              {codeEnvoye && (
-                <div className="rounded-xl border border-secondary/20 bg-secondary/10 p-3.5 flex items-start gap-2.5">
-                  <FiCheckCircle className="text-secondary shrink-0 mt-0.5" size={16} />
-                  <p className="text-sm text-on-surface">{codeEnvoye}</p>
                 </div>
               )}
 
@@ -500,7 +518,7 @@ const PresenceValidationPage = () => {
                     value={matricule}
                     onChange={(e) => setMatricule(e.target.value)}
                     placeholder="Ex. 12345678"
-                    disabled={loginLoading}
+                    disabled={envoiCode}
                     autoComplete="username"
                     autoCapitalize="characters"
                     className="w-full bg-surface-container-lowest border-2 border-outline-variant/20 rounded-xl pl-11 pr-4 py-3.5 text-base font-mono focus:border-primary focus:outline-none transition-all disabled:opacity-60"
@@ -509,53 +527,117 @@ const PresenceValidationPage = () => {
                 {loginErrors.matricule && <p className="text-xs text-statut-erreur ml-1">{loginErrors.matricule}</p>}
               </div>
 
+              <div className="rounded-xl bg-primary/5 p-3.5 flex items-start gap-2.5">
+                <FiMail className="text-primary shrink-0 mt-0.5" size={16} />
+                <p className="text-sm text-on-surface">Un nouveau code est envoyé à chaque connexion.</p>
+              </div>
+
+              <button
+                type="submit"
+                disabled={envoiCode}
+                className="w-full bg-gradient-to-br from-marque to-marque-fonce text-white py-4 rounded-xl font-headline font-bold text-base shadow-lg shadow-primary/20 active:scale-[0.98] transition-all flex items-center justify-center gap-3 disabled:opacity-70 hover:shadow-xl hover:shadow-primary/30"
+              >
+                {envoiCode ? <FiLoader className="animate-spin" size={20} /> : null}
+                {envoiCode ? 'Envoi du code...' : 'Recevoir mon code'}
+                {!envoiCode && <FiArrowRight size={20} />}
+              </button>
+            </form>
+          )}
+
+          {!connecte && etapeLogin === 2 && (
+            <form onSubmit={handleLogin} className="space-y-5">
+              <button
+                type="button"
+                onClick={modifierMatricule}
+                className="inline-flex items-center gap-1 rounded-full bg-surface-container-lowest px-4 py-2 text-sm font-semibold text-primary shadow-sm"
+              >
+                <FiChevronLeft size={16} />
+                Modifier le matricule
+              </button>
+
+              <div>
+                <p className="text-xs font-semibold tracking-wider text-secondary uppercase">Étape 2 sur 2</p>
+                <h2 className="font-headline text-2xl font-bold text-on-surface mt-1">Vérifiez vos e-mails</h2>
+                <p className="text-sm text-on-surface-variant mt-1.5">
+                  Code envoyé à l'adresse e-mail liée au matricule{' '}
+                  <span className="font-mono text-on-surface">{matricule.trim()}</span>.
+                </p>
+              </div>
+
               <div className="space-y-2">
                 <label
                   className="block text-xs font-semibold text-on-surface-variant ml-1 uppercase tracking-wider"
                   htmlFor="code"
                 >
-                  Code reçu par e-mail
+                  Code de connexion
                 </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-on-surface-variant">
-                    <FiLock size={16} />
+                <div className="relative" onClick={() => champCode.current?.focus()}>
+                  <div className="flex gap-2" aria-hidden="true">
+                    {Array.from({ length: LONGUEUR_CODE }).map((_, i) => {
+                      const rempli = i < code.length;
+                      const actif = i === code.length;
+                      const bordure = loginErrors.general
+                        ? 'border-statut-erreur'
+                        : rempli
+                          ? 'border-primary'
+                          : actif
+                            ? 'border-secondary'
+                            : 'border-outline-variant/30';
+                      return (
+                        <div
+                          key={i}
+                          className={`flex-1 h-14 rounded-xl border-2 bg-surface-container-lowest flex items-center justify-center font-mono text-xl text-on-surface ${bordure}`}
+                        >
+                          {code[i] ?? ''}
+                        </div>
+                      );
+                    })}
                   </div>
+                  {/* Champ réel, transparent : il garde le collage et le
+                      remplissage automatique du code reçu par e-mail. */}
                   <input
+                    ref={champCode}
                     id="code"
-                    type="password"
+                    type="text"
                     inputMode="numeric"
                     value={code}
                     onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, LONGUEUR_CODE))}
-                    placeholder="••••••"
-                    disabled={loginLoading}
                     maxLength={LONGUEUR_CODE}
+                    disabled={loginLoading}
                     autoComplete="one-time-code"
-                    className="w-full bg-surface-container-lowest border-2 border-outline-variant/20 rounded-xl pl-11 pr-4 py-3.5 text-base font-mono tracking-widest focus:border-primary focus:outline-none transition-all disabled:opacity-60"
+                    aria-label="Code de connexion"
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-text"
                   />
                 </div>
+                <p className="text-xs text-on-surface-variant ml-1">
+                  Valable {dureeCode} minute{dureeCode > 1 ? 's' : ''}, utilisable une seule fois.
+                </p>
                 {loginErrors.code && <p className="text-xs text-statut-erreur ml-1">{loginErrors.code}</p>}
+                {loginErrors.general && <p className="text-xs text-statut-erreur ml-1">{loginErrors.general}</p>}
+              </div>
+
+              <p className="text-sm text-on-surface-variant">
+                Rien reçu ? Regardez dans les spams, puis{' '}
                 <button
                   type="button"
                   onClick={demanderCode}
                   disabled={envoiCode || attenteCode > 0 || loginLoading}
-                  className="ml-1 text-sm font-semibold text-primary hover:underline disabled:text-on-surface-variant disabled:no-underline"
+                  className="font-semibold text-primary underline disabled:text-on-surface-variant disabled:no-underline"
                 >
                   {envoiCode
-                    ? 'Envoi du code...'
+                    ? 'envoi du code...'
                     : attenteCode > 0
-                      ? `Renvoyer le code dans 0:${String(attenteCode).padStart(2, '0')}`
-                      : codeEnvoye
-                        ? 'Renvoyer le code'
-                        : 'Recevoir mon code par e-mail'}
+                      ? `renvoyer le code dans 0:${String(attenteCode).padStart(2, '0')}`
+                      : 'renvoyer le code'}
                 </button>
-              </div>
+              </p>
 
               <button
                 type="submit"
                 disabled={loginLoading}
                 className="w-full bg-gradient-to-br from-marque to-marque-fonce text-white py-4 rounded-xl font-headline font-bold text-base shadow-lg shadow-primary/20 active:scale-[0.98] transition-all flex items-center justify-center gap-3 disabled:opacity-70 hover:shadow-xl hover:shadow-primary/30"
               >
-                {loginLoading ? <FiLoader className="animate-spin" size={20} /> : <FiArrowRight size={20} />}
+                {loginLoading ? <FiLoader className="animate-spin" size={20} /> : null}
                 {loginLoading ? 'Connexion...' : 'Se connecter'}
               </button>
             </form>
