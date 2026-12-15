@@ -40,7 +40,8 @@ export function showToast(
     type,
     text1: title,
     text2: message,
-    position: 'bottom',
+    position: 'top',
+    topOffset: 56,
     visibilityTime: 3000,
   });
 }

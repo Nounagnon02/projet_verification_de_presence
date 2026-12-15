@@ -2,7 +2,6 @@ import { View, Text, ScrollView, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
-import Constants from 'expo-constants';
 import { LogOut } from 'lucide-react-native';
 import { useAuth } from '../../src/auth/AuthContext';
 import { showToast } from '../../src/utils/toast-config';
@@ -19,7 +18,6 @@ function Info({ libelle, valeur, mono, derniere }: {
       <Text className="text-sm text-[#475569]">{libelle}</Text>
       <Text
         className={`flex-shrink text-right text-sm text-[#1E293B] ${mono ? 'font-mono' : 'font-medium'}`}
-        // Deux lignes : l'identifiant unique dépasse souvent 40 caractères.
         numberOfLines={2}
         selectable
       >
@@ -53,7 +51,6 @@ export default function ProfileTab() {
       .map((m) => String(m).trim().charAt(0).toUpperCase())
       .join('')
       .slice(0, 2) || 'É';
-  const version = Constants.expoConfig?.version ?? '1.0.0';
 
   return (
     <ScrollView
@@ -82,8 +79,7 @@ export default function ProfileTab() {
           Mes informations
         </Text>
         <Info libelle="E-mail" valeur={user?.email ?? '—'} />
-        <Info libelle="Matricule" valeur={user?.matricule ?? '—'} mono />
-        <Info libelle="Identifiant" valeur={user?.identifiant_unique ?? '—'} mono derniere />
+        <Info libelle="Matricule" valeur={user?.matricule ?? '—'} mono derniere />
       </View>
 
       <Pressable
@@ -94,8 +90,6 @@ export default function ProfileTab() {
         <LogOut size={18} color="#B00020" />
         <Text className="text-[15px] font-semibold text-[#B00020]">Déconnexion</Text>
       </Pressable>
-
-      <Text className="text-center font-mono text-[11px] text-[#64748B]">UAC Présences v{version}</Text>
     </ScrollView>
   );
 }
