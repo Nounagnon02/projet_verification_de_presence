@@ -52,9 +52,38 @@ const PresenceValidationPage = () => {
   const [code, setCode] = useState('');
   const [loginErrors, setLoginErrors] = useState({});
   const [loginLoading, setLoginLoading] = useState(false);
-  // Message d'aide affiché quand le serveur répond « code_absent » : l'étudiant
-  // ne peut rien corriger lui-même, il doit réclamer son code.
-  const [codeAbsent, setCodeAbsent] = useState(false);
+  // Code à usage unique demandé à chaque connexion : il part par e-mail,
+  // vaut 2 minutes, et une nouvelle demande attend 45 s (limite serveur).
+  const [codeEnvoye, setCodeEnvoye] = useState(null);
+  const [envoiCode, setEnvoiCode] = useState(false);
+  const [attenteCode, setAttenteCode] = useState(0);
+
+  useEffect(() => {
+    if (attenteCode <= 0) return undefined;
+    const minuterie = setTimeout(() => setAttenteCode((s) => s - 1), 1000);
+    return () => clearTimeout(minuterie);
+  }, [attenteCode]);
+
+  const demanderCode = async () => {
+    if (!matricule.trim()) {
+      setLoginErrors({ matricule: 'Le matricule est requis.' });
+      return;
+    }
+    setLoginErrors({});
+    setEnvoiCode(true);
+    try {
+      const { data } = await apiEtudiant.post('/auth/student/request-code', { matricule: matricule.trim() });
+      const duree = data?.duree_minutes ?? 2;
+      setCodeEnvoye(
+        `Code envoyé à l'adresse e-mail liée à ce matricule. Valable ${duree} minute${duree > 1 ? 's' : ''}, utilisable une seule fois.`,
+      );
+      setAttenteCode(45);
+    } catch (err) {
+      setLoginErrors({ general: err.response?.data?.message || "Le code n'a pas pu être envoyé." });
+    } finally {
+      setEnvoiCode(false);
+    }
+  };
 
   // L'empreinte d'appareil sert à la détection d'appareil partagé côté serveur.
   const { visitorId } = useFingerprint();
@@ -158,7 +187,6 @@ const PresenceValidationPage = () => {
       return;
     }
     setLoginErrors({});
-    setCodeAbsent(false);
     setLoginLoading(true);
 
     try {
@@ -178,11 +206,7 @@ const PresenceValidationPage = () => {
       setCode('');
     } catch (err) {
       const donnees = err.response?.data;
-      if (donnees?.code === 'code_absent') {
-        setCodeAbsent(true);
-      } else {
-        setLoginErrors({ general: donnees?.message || 'Identifiants invalides.' });
-      }
+      setLoginErrors({ general: donnees?.message || 'Code invalide ou expiré. Demandez un nouveau code.' });
     } finally {
       setLoginLoading(false);
     }
@@ -451,13 +475,10 @@ const PresenceValidationPage = () => {
                 </div>
               )}
 
-              {codeAbsent && (
-                <div className="rounded-xl border border-warning/20 bg-warning/10 p-3.5 flex items-start gap-2.5">
-                  <FiAlertTriangle className="text-statut-alerte shrink-0 mt-0.5" size={16} />
-                  <p className="text-sm text-on-surface">
-                    Aucun code d'accès n'a encore été envoyé pour ce compte. Demandez-le à votre administration : il
-                    vous parviendra par e-mail avec vos identifiants.
-                  </p>
+              {codeEnvoye && (
+                <div className="rounded-xl border border-secondary/20 bg-secondary/10 p-3.5 flex items-start gap-2.5">
+                  <FiCheckCircle className="text-secondary shrink-0 mt-0.5" size={16} />
+                  <p className="text-sm text-on-surface">{codeEnvoye}</p>
                 </div>
               )}
 
@@ -493,7 +514,7 @@ const PresenceValidationPage = () => {
                   className="block text-xs font-semibold text-on-surface-variant ml-1 uppercase tracking-wider"
                   htmlFor="code"
                 >
-                  Code d'accès
+                  Code reçu par e-mail
                 </label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-on-surface-variant">
@@ -513,6 +534,20 @@ const PresenceValidationPage = () => {
                   />
                 </div>
                 {loginErrors.code && <p className="text-xs text-statut-erreur ml-1">{loginErrors.code}</p>}
+                <button
+                  type="button"
+                  onClick={demanderCode}
+                  disabled={envoiCode || attenteCode > 0 || loginLoading}
+                  className="ml-1 text-sm font-semibold text-primary hover:underline disabled:text-on-surface-variant disabled:no-underline"
+                >
+                  {envoiCode
+                    ? 'Envoi du code...'
+                    : attenteCode > 0
+                      ? `Renvoyer le code dans 0:${String(attenteCode).padStart(2, '0')}`
+                      : codeEnvoye
+                        ? 'Renvoyer le code'
+                        : 'Recevoir mon code par e-mail'}
+                </button>
               </div>
 
               <button

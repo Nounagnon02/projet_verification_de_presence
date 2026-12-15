@@ -51,7 +51,7 @@ const monter = () =>
 
 const seConnecter = async ({ matricule = MATRICULE, code = CODE } = {}) => {
   await userEvent.type(await screen.findByLabelText(/^matricule$/i), ` ${matricule} `);
-  await userEvent.type(screen.getByLabelText(/code d'accès/i), code);
+  await userEvent.type(screen.getByLabelText(/code reçu par e-mail/i), code);
   await userEvent.click(screen.getByRole('button', { name: /se connecter/i }));
 };
 
@@ -99,28 +99,27 @@ describe('PresenceValidationPage : connexion étudiante', () => {
 
     monter();
     await userEvent.type(await screen.findByLabelText(/^matricule$/i), MATRICULE);
-    await userEvent.type(screen.getByLabelText(/code d'accès/i), '123');
+    await userEvent.type(screen.getByLabelText(/code reçu par e-mail/i), '123');
     await userEvent.click(screen.getByRole('button', { name: /se connecter/i }));
 
     expect(await screen.findByText(/6 chiffres/i)).toBeInTheDocument();
     expect(mouchard.filtrer('POST', '/auth/student/login')).toHaveLength(0);
   });
 
-  it("un 409 « code_absent » explique qu'il faut réclamer le code", async () => {
+  it('« Recevoir mon code » demande un code pour le matricule saisi', async () => {
+    mouchard = installerMouchard();
     server.use(
       coursParJeton(),
-      http.post(`${API}/auth/student/login`, () =>
-        echec("Aucun code d'accès n'a encore été envoyé. Demandez-le à votre administration.", 409, {
-          code: 'code_absent',
-        }),
-      ),
+      http.post(`${API}/auth/student/request-code`, () => succes(null)),
     );
 
     monter();
-    await seConnecter();
+    await userEvent.type(await screen.findByLabelText(/matricule/i), '24-1043');
+    await userEvent.click(screen.getByRole('button', { name: /recevoir mon code/i }));
 
-    expect(await screen.findByText(/demandez-le à votre administration/i)).toBeInTheDocument();
-    expect(localStorage.getItem(CLE_JETON_ETUDIANT)).toBeNull();
+    expect(await screen.findByText(/valable 2 minutes/i)).toBeInTheDocument();
+    expect(mouchard.filtrer('POST', '/auth/student/request-code')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /renvoyer le code dans/i })).toBeDisabled();
   });
 
   it('un 422 affiche le message générique, sans désigner le champ fautif', async () => {
